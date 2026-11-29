@@ -131,6 +131,26 @@ public class WebSocketSessionRegistry {
     }
   }
 
+  public void closeAll(UUID userId) {
+    if (userId == null) {
+      return;
+    }
+    var toClose = new ArrayList<ExpiredSession>();
+    synchronized (monitor) {
+      Map<String, Session> userSessions = sessions.get(userId);
+      if (userSessions == null || userSessions.isEmpty()) {
+        return;
+      }
+      for (String sessionId : new ArrayList<>(userSessions.keySet())) {
+        toClose.add(new ExpiredSession(sessionId, sockets.get(sessionId)));
+        removeLocked(userId, sessionId);
+      }
+    }
+    for (ExpiredSession session : toClose) {
+      close(session.sessionId(), session.socket());
+    }
+  }
+
   private void removeLocked(UUID userId, String sessionId) {
     Map<String, Session> userSessions = sessions.get(userId);
     if (userSessions == null) return;

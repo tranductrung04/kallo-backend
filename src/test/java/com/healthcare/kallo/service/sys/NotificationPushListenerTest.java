@@ -3,7 +3,9 @@ package com.healthcare.kallo.service.sys;
 import static org.mockito.Mockito.*;
 
 import com.healthcare.kallo.event.sys.NotificationCreatedEvent;
+import com.healthcare.kallo.model.auth.enums.UserStatus;
 import com.healthcare.kallo.model.sys.enums.NotificationType;
+import com.healthcare.kallo.repository.auth.UserRepository;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,5 +40,19 @@ class NotificationPushListenerTest {
             UUID.randomUUID(), UUID.randomUUID(), NotificationType.SYSTEM, "generic", "new notification"));
 
     verify(pushes).dispatch(any(), any());
+  }
+
+  @Test
+  void skipsPushForDisabledUser() {
+    UserRepository users = mock(UserRepository.class);
+    UUID userId = UUID.randomUUID();
+    when(users.existsByIdAndStatus(userId, UserStatus.ACTIVE)).thenReturn(false);
+    var listener = new NotificationPushListener(pushes, null, users);
+
+    listener.onNotificationCreated(
+        new NotificationCreatedEvent(
+            UUID.randomUUID(), userId, NotificationType.SYSTEM, "generic", "new notification"));
+
+    verifyNoInteractions(pushes);
   }
 }

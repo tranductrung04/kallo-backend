@@ -5,11 +5,19 @@ import com.healthcare.kallo.model.auth.User;
 import java.util.UUID;
 
 public interface TokenService {
-  TokenPair issue(User user);
+  default TokenPair issue(User user) {
+    return issue(user, null);
+  }
+
+  TokenPair issue(User user, String deviceInfo);
 
   String issueAccessToken(User user);
 
-  TokenPair rotate(String refreshToken);
+  default TokenPair rotate(String refreshToken) {
+    return rotate(refreshToken, null);
+  }
+
+  TokenPair rotate(String refreshToken, String deviceInfo);
 
   void revoke(String refreshToken);
 

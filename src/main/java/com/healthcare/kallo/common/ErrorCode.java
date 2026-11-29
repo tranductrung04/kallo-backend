@@ -85,6 +85,13 @@ public enum ErrorCode {
   MEAL_PLAN_NOT_SAVED(HttpStatus.CONFLICT, "Meal plan must be in SAVED status before applying"),
   MEAL_PLAN_ALREADY_APPLIED(HttpStatus.CONFLICT, "Meal plan has already been applied"),
   MEAL_LOG_ALREADY_EXISTS(HttpStatus.CONFLICT, "Target meal already has logged items"),
+  // ADMIN
+  USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found"),
+  SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "Session not found"),
+  CANNOT_MODIFY_SELF(HttpStatus.CONFLICT, "Cannot modify your own account"),
+  LAST_ADMIN(HttpStatus.CONFLICT, "Cannot remove the last active admin"),
+  TARGET_ACCOUNT_DISABLED(HttpStatus.CONFLICT, "Target account is disabled"),
+  TARGET_EMAIL_NOT_VERIFIED(HttpStatus.CONFLICT, "Target account email is not verified"),
   INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
 
   private final HttpStatus status;

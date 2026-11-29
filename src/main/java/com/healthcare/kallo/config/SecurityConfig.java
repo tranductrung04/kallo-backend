@@ -1,17 +1,23 @@
 package com.healthcare.kallo.config;
 
+import com.healthcare.kallo.security.auth.ActiveAdminAuthorizationManager;
 import com.healthcare.kallo.security.auth.CustomAccessDeniedHandler;
 import com.healthcare.kallo.security.auth.CustomAuthenticationEntryPoint;
+import com.healthcare.kallo.security.auth.RevokedTokenValidator;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.*;
 import com.healthcare.kallo.service.auth.GoogleTokenVerifier;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -66,11 +72,20 @@ public class SecurityConfig {
 
   @Bean
   @Primary
-  JwtDecoder jwtDecoder(JwtProperties p) {
-    return NimbusJwtDecoder.withSecretKey(
-            new SecretKeySpec(p.secret().getBytes(StandardCharsets.UTF_8), "HmacSHA256"))
-        .macAlgorithm(org.springframework.security.oauth2.jose.jws.MacAlgorithm.HS256)
-        .build();
+  JwtDecoder jwtDecoder(
+      JwtProperties p, ObjectProvider<RevokedTokenValidator> revokedTokenValidatorProvider) {
+    NimbusJwtDecoder decoder =
+        NimbusJwtDecoder.withSecretKey(
+                new SecretKeySpec(p.secret().getBytes(StandardCharsets.UTF_8), "HmacSHA256"))
+            .macAlgorithm(org.springframework.security.oauth2.jose.jws.MacAlgorithm.HS256)
+            .build();
+    RevokedTokenValidator revokedTokenValidator = revokedTokenValidatorProvider.getIfAvailable();
+    if (revokedTokenValidator != null) {
+      decoder.setJwtValidator(
+          new DelegatingOAuth2TokenValidator<>(
+              JwtValidators.createDefault(), revokedTokenValidator));
+    }
+    return decoder;
   }
 
   @Bean("googleJwtDecoder")
@@ -99,9 +114,15 @@ public class SecurityConfig {
   }
 
   @Bean
-  CorsConfigurationSource corsConfigurationSource() {
+  CorsConfigurationSource corsConfigurationSource(
+      @Value("${app.cors.allowed-origins:*}") String allowedOrigins) {
     CorsConfiguration configuration = new CorsConfiguration();
-    configuration.setAllowedOriginPatterns(List.of("*"));
+    List<String> originPatterns =
+        Arrays.stream(allowedOrigins.split(","))
+            .map(String::trim)
+            .filter(s -> !s.isEmpty())
+            .toList();
+    configuration.setAllowedOriginPatterns(originPatterns);
     configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"));
     configuration.setAllowedHeaders(List.of("*"));
     configuration.setExposedHeaders(List.of("Authorization", "Content-Type", "Retry-After", "X-Total-Count"));
@@ -118,9 +139,22 @@ public class SecurityConfig {
       HttpSecurity http,
       CustomAuthenticationEntryPoint ep,
       CustomAccessDeniedHandler denied,
-      BearerTokenResolver resolver)
+      BearerTokenResolver resolver,
+      CorsConfigurationSource corsConfigurationSource,
+      ObjectProvider<ActiveAdminAuthorizationManager> activeAdminManagerProvider)
       throws Exception {
-    return http.cors(c -> c.configurationSource(corsConfigurationSource()))
+    ActiveAdminAuthorizationManager activeAdminManager = activeAdminManagerProvider.getIfAvailable();
+    AuthorizationManager<org.springframework.security.web.access.intercept.RequestAuthorizationContext>
+        adminAccessManager =
+            activeAdminManager != null
+                ? AuthorizationManagers.allOf(
+                    AuthorityAuthorizationManager.hasRole("ADMIN"),
+                    emailVerifiedManager(),
+                    activeAdminManager)
+                : AuthorizationManagers.allOf(
+                    AuthorityAuthorizationManager.hasRole("ADMIN"), emailVerifiedManager());
+
+    return http.cors(c -> c.configurationSource(corsConfigurationSource))
         .csrf(c -> c.disable())
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .exceptionHandling(e -> e.authenticationEntryPoint(ep).accessDeniedHandler(denied))
@@ -135,15 +169,13 @@ public class SecurityConfig {
                     .requestMatchers("/actuator/health/**")
                     .permitAll()
                     .requestMatchers("/actuator/**")
-                    .access(AuthorizationManagers.allOf(
-                        AuthorityAuthorizationManager.hasRole("ADMIN"), emailVerifiedManager()))
+                    .access(adminAccessManager)
                     .requestMatchers("/api/auth/change-password")
                     .authenticated()
                     .requestMatchers("/api/auth/verify-email", "/api/auth/resend-verification")
                     .authenticated()
                     .requestMatchers("/api/admin/**")
-                    .access(AuthorizationManagers.allOf(
-                        AuthorityAuthorizationManager.hasRole("ADMIN"), emailVerifiedManager()))
+                    .access(adminAccessManager)
                     .anyRequest().access(emailVerifiedManager()))
         .oauth2ResourceServer(
             o ->

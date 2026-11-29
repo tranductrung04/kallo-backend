@@ -11,9 +11,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface DeviceTokenRepository extends JpaRepository<DeviceToken, UUID> {
   Optional<DeviceToken> findByToken(String token);
   List<DeviceToken> findByUserIdOrderByLastSeenAtAsc(UUID userId);
+  List<DeviceToken> findByUserIdOrderByLastSeenAtDesc(UUID userId);
   long countByUserId(UUID userId);
   void deleteByIdAndUserId(UUID id, UUID userId);
   void deleteByToken(String token);
+
+  @org.springframework.data.jpa.repository.Modifying
+  @org.springframework.data.jpa.repository.Query("delete from DeviceToken d where d.userId = :userId")
+  int deleteAllByUserId(@org.springframework.data.repository.query.Param("userId") UUID userId);
 
   @org.springframework.data.jpa.repository.Modifying
   @org.springframework.data.jpa.repository.Query("delete from DeviceToken d where d.lastSeenAt < :cutoff")

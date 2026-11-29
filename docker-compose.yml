@@ -204,6 +204,9 @@ services:
       STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
     ports:
       - "8080:8080"
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
     volumes:
       - ${FCM_CREDENTIALS_HOST_PATH:-./firebase-service-account.json}:/run/secrets/firebase-service-account.json:ro
 

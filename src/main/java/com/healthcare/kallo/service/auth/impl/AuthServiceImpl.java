@@ -52,7 +52,8 @@ public class AuthServiceImpl implements AuthService {
     this.emailVerification = emailVerification;
   }
 
-  public AuthResponse register(RegisterRequest r) {
+  @Override
+  public AuthResponse register(RegisterRequest r, String deviceInfo) {
     String email = EmailNormalizer.normalize(r.email());
     if (users.existsByNormalizedEmail(email))
       throw new BusinessException(ErrorCode.EMAIL_ALREADY_EXISTS);
@@ -67,7 +68,7 @@ public class AuthServiceImpl implements AuthService {
           u.setDisplayName(r.displayName());
           u.setAuthProvider(AuthProvider.LOCAL);
           u.setEmailVerified(false);
-          return response(users.save(u));
+          return response(users.save(u), deviceInfo);
         });
     try {
       emailVerification.sendCode(response.user().id());
@@ -77,7 +78,8 @@ public class AuthServiceImpl implements AuthService {
     return response;
   }
 
-  public AuthResponse login(LoginRequest r) {
+  @Override
+  public AuthResponse login(LoginRequest r, String deviceInfo) {
     String email = EmailNormalizer.normalize(r.email());
     User u = users.findByNormalizedEmail(email).orElse(null);
     String hash =
@@ -88,22 +90,22 @@ public class AuthServiceImpl implements AuthService {
     if (u.getStatus() == UserStatus.DISABLED)
       throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
     User authenticatedUser = u;
-    return txTemplate.execute(status -> response(authenticatedUser));
+    return txTemplate.execute(status -> response(authenticatedUser, deviceInfo));
   }
 
   @Override
-  public AuthResponse loginWithGoogle(String idToken) {
+  public AuthResponse loginWithGoogle(String idToken, String deviceInfo) {
     GoogleTokenVerifier.GoogleClaims claims = googleTokenVerifier.verify(idToken);
     String email = EmailNormalizer.normalize(claims.email());
     try {
-      return googleLoginTx(claims, email);
+      return googleLoginTx(claims, email, deviceInfo);
     } catch (DataIntegrityViolationException e) {
-      return googleLoginTx(claims, email);
+      return googleLoginTx(claims, email, deviceInfo);
     }
   }
 
   private AuthResponse googleLoginTx(
-      GoogleTokenVerifier.GoogleClaims claims, String email) {
+      GoogleTokenVerifier.GoogleClaims claims, String email, String deviceInfo) {
     return txTemplate.execute(
         status -> {
           User user = users.findByGoogleSub(claims.subject()).orElse(null);
@@ -136,12 +138,13 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
           }
           user = users.save(user);
-          return response(user, tokens.issue(user), isNewUser);
+          return response(user, tokens.issue(user, deviceInfo), isNewUser);
         });
   }
 
-  public AuthResponse refresh(String refreshToken) {
-    TokenService.TokenPair pair = tokens.rotate(refreshToken);
+  @Override
+  public AuthResponse refresh(String refreshToken, String deviceInfo) {
+    TokenService.TokenPair pair = tokens.rotate(refreshToken, deviceInfo);
     User user =
         users.findById(pair.userId()).orElseThrow(() -> new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID));
     return response(user, pair);
@@ -158,7 +161,8 @@ public class AuthServiceImpl implements AuthService {
     }
   }
 
-  public AuthResponse changePassword(UUID userId, String currentPassword, String newPassword) {
+  @Override
+  public AuthResponse changePassword(UUID userId, String currentPassword, String newPassword, String deviceInfo) {
     User u = users.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
     if (u.getPasswordHash() == null) throw new BusinessException(ErrorCode.PASSWORD_NOT_SET);
     if (!encoder.matches(currentPassword, u.getPasswordHash()))
@@ -173,7 +177,7 @@ public class AuthServiceImpl implements AuthService {
           managed.setPasswordHash(encoded);
           users.save(managed);
           tokens.revokeAll(managed);
-          return response(managed);
+          return response(managed, deviceInfo);
         });
   }
 
@@ -191,8 +195,8 @@ public class AuthServiceImpl implements AuthService {
         false);
   }
 
-  private AuthResponse response(User u) {
-    return response(u, tokens.issue(u), false);
+  private AuthResponse response(User u, String deviceInfo) {
+    return response(u, tokens.issue(u, deviceInfo), false);
   }
 
   private AuthResponse response(User u, TokenService.TokenPair pair) {

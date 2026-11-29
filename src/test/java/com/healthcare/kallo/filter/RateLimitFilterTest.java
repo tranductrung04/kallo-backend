@@ -73,6 +73,34 @@ class RateLimitFilterTest {
     assertThat(response.getStatus()).isEqualTo(200);
   }
 
+  @Test
+  void adminWriteOperationsAreRateLimitedWhileReadsAreNot() throws Exception {
+    RateLimiter limiter = mock(RateLimiter.class);
+    when(limiter.check(any(), eq(60), eq(Duration.ofMinutes(1))))
+        .thenReturn(RateLimiter.Result.rejected(10));
+    RateLimitFilter filter =
+        new RateLimitFilter(
+            limiter, properties, gameProperties(), new tools.jackson.databind.ObjectMapper());
+    SecurityContextHolder.getContext().setAuthentication(authentication());
+
+    MockHttpServletRequest getReq = new MockHttpServletRequest("GET", "/api/admin/users");
+    getReq.setServletPath("/api/admin/users");
+    MockHttpServletResponse getRes = new MockHttpServletResponse();
+    var getChain = mock(jakarta.servlet.FilterChain.class);
+    filter.doFilter(getReq, getRes, getChain);
+    verify(getChain).doFilter(getReq, getRes);
+    verifyNoInteractions(limiter);
+
+    MockHttpServletRequest patchReq =
+        new MockHttpServletRequest("PATCH", "/api/admin/users/" + java.util.UUID.randomUUID() + "/status");
+    patchReq.setServletPath(patchReq.getRequestURI());
+    MockHttpServletResponse patchRes = new MockHttpServletResponse();
+    var patchChain = mock(jakarta.servlet.FilterChain.class);
+    filter.doFilter(patchReq, patchRes, patchChain);
+    assertThat(patchRes.getStatus()).isEqualTo(429);
+    verifyNoInteractions(patchChain);
+  }
+
   private GameProperties gameProperties() {
     return defaults();
   }

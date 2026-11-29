@@ -34,22 +34,25 @@ public class AuthController {
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<AuthResponse> register(@Valid @RequestBody RegisterRequest r, HttpServletRequest request) {
     rateLimiter.checkRegister(request);
-    return ApiResponse.success(service.register(r));
+    return ApiResponse.success(service.register(r, resolveDeviceInfo(request)));
   }
 
   @PostMapping("/login")
-  public ApiResponse<AuthResponse> login(@Valid @RequestBody LoginRequest r) {
-    return ApiResponse.success(service.login(r));
+  public ApiResponse<AuthResponse> login(@Valid @RequestBody LoginRequest r, HttpServletRequest request) {
+    rateLimiter.checkLogin(request, r.email());
+    return ApiResponse.success(service.login(r, resolveDeviceInfo(request)));
   }
 
   @PostMapping("/google")
-  public ApiResponse<AuthResponse> loginWithGoogle(@Valid @RequestBody GoogleLoginRequest r) {
-    return ApiResponse.success(service.loginWithGoogle(r.idToken()));
+  public ApiResponse<AuthResponse> loginWithGoogle(
+      @Valid @RequestBody GoogleLoginRequest r, HttpServletRequest request) {
+    return ApiResponse.success(service.loginWithGoogle(r.idToken(), resolveDeviceInfo(request)));
   }
 
   @PostMapping("/refresh")
-  public ApiResponse<AuthResponse> refresh(@Valid @RequestBody RefreshTokenRequest r) {
-    return ApiResponse.success(service.refresh(r.refreshToken()));
+  public ApiResponse<AuthResponse> refresh(
+      @Valid @RequestBody RefreshTokenRequest r, HttpServletRequest request) {
+    return ApiResponse.success(service.refresh(r.refreshToken(), resolveDeviceInfo(request)));
   }
 
   @PostMapping("/logout")
@@ -63,10 +66,15 @@ public class AuthController {
 
   @PostMapping("/change-password")
   public ApiResponse<AuthResponse> changePassword(
-      @Valid @RequestBody ChangePasswordRequest r, Authentication authentication) {
+      @Valid @RequestBody ChangePasswordRequest r,
+      Authentication authentication,
+      HttpServletRequest request) {
     return ApiResponse.success(
         service.changePassword(
-            CurrentUser.id(authentication), r.currentPassword(), r.newPassword()));
+            CurrentUser.id(authentication),
+            r.currentPassword(),
+            r.newPassword(),
+            resolveDeviceInfo(request)));
   }
 
   @PostMapping("/forgot-password")
@@ -93,5 +101,20 @@ public class AuthController {
   public void resendVerification(Authentication authentication, HttpServletRequest request) {
     rateLimiter.checkResendVerification(request);
     emailVerification.resend(CurrentUser.id(authentication));
+  }
+
+  private String resolveDeviceInfo(HttpServletRequest request) {
+    String info = request.getHeader("X-Device-Info");
+    if (info == null || info.isBlank()) {
+      info = request.getHeader("User-Agent");
+    }
+    if (info == null || info.isBlank()) {
+      return null;
+    }
+    String normalized = info.replace('\r', ' ').replace('\n', ' ').trim();
+    if (normalized.isEmpty()) {
+      return null;
+    }
+    return normalized.length() <= 255 ? normalized : normalized.substring(0, 255);
   }
 }

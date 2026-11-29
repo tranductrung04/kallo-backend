@@ -132,6 +132,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
     if ("GET".equals(method) && "/api/users/search".equals(path)) {
       return new Limit("user-search", properties.searchPerMinute(), properties.minute());
     }
+    if (path.startsWith("/api/admin/")
+        && !"GET".equals(method)
+        && !"HEAD".equals(method)
+        && !"OPTIONS".equals(method)) {
+      return new Limit("admin-write", properties.adminWritePerMinute(), properties.minute());
+    }
     return null;
   }
 

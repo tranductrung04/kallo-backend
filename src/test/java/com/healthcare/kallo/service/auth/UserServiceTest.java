@@ -10,6 +10,7 @@ import com.healthcare.kallo.dto.request.auth.DeleteAccountRequest;
 import com.healthcare.kallo.dto.request.auth.UpdateUserRequest;
 import com.healthcare.kallo.model.auth.User;
 import com.healthcare.kallo.model.auth.enums.Role;
+import com.healthcare.kallo.model.auth.enums.UserStatus;
 import com.healthcare.kallo.repository.auth.UserRepository;
 import com.healthcare.kallo.repository.act.WeightLogRepository;
 import com.healthcare.kallo.service.auth.impl.UserServiceImpl;
@@ -203,5 +204,35 @@ class UserServiceTest {
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("Google token is invalid");
     verify(users, never()).delete(user);
+  }
+
+  @Test
+  void rejectsDeletionOfLastActiveAdmin() {
+    user.setRole(Role.ADMIN);
+    user.setStatus(UserStatus.ACTIVE);
+    user.setEmailVerified(true);
+    when(passwordEncoder.matches("Password1", "hash")).thenReturn(true);
+    when(users.findActiveAdminIdsForUpdate()).thenReturn(java.util.List.of(user.getId()));
+
+    assertThatThrownBy(
+            () -> service.deleteAccount(user.getId(), new DeleteAccountRequest("Password1", null)))
+        .isInstanceOf(BusinessException.class)
+        .extracting(e -> ((BusinessException) e).getErrorCode())
+        .isEqualTo(com.healthcare.kallo.common.ErrorCode.LAST_ADMIN);
+    verify(users, never()).delete(user);
+  }
+
+  @Test
+  void allowsAdminDeletionWhenAnotherActiveAdminExists() {
+    user.setRole(Role.ADMIN);
+    user.setStatus(UserStatus.ACTIVE);
+    user.setEmailVerified(true);
+    when(passwordEncoder.matches("Password1", "hash")).thenReturn(true);
+    when(users.findActiveAdminIdsForUpdate())
+        .thenReturn(java.util.List.of(user.getId(), UUID.randomUUID()));
+
+    service.deleteAccount(user.getId(), new DeleteAccountRequest("Password1", null));
+
+    verify(users).delete(user);
   }
 }

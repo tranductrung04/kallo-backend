@@ -1,6 +1,8 @@
 package com.healthcare.kallo.controller.auth;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -69,11 +71,12 @@ class AuthControllerTest {
             900,
             new UserSummary(UUID.randomUUID(), "user@example.com", "User", "USER"),
             false);
-    when(authService.register(any())).thenReturn(response);
+    when(authService.register(any(), any())).thenReturn(response);
 
     mockMvc
         .perform(
             post("/api/auth/register")
+                .header("X-Device-Info", "Android 15; Pixel 8; Kallo 1.2.0")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
@@ -83,6 +86,7 @@ class AuthControllerTest {
         .andExpect(jsonPath("$.success").value(true))
         .andExpect(jsonPath("$.data.accessToken").value("access"))
         .andExpect(jsonPath("$.data.user.email").value("user@example.com"));
+    verify(authService).register(any(), eq("Android 15; Pixel 8; Kallo 1.2.0"));
   }
 
   @Test
@@ -96,16 +100,18 @@ class AuthControllerTest {
             new UserSummary(UUID.randomUUID(), "user@example.com", "User", "USER"),
             false,
             true);
-    when(authService.loginWithGoogle("google-id-token")).thenReturn(response);
+    when(authService.loginWithGoogle(eq("google-id-token"), any())).thenReturn(response);
 
     mockMvc
         .perform(
             post("/api/auth/google")
+                .header("User-Agent", "Mozilla/5.0")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"idToken\":\"google-id-token\"}"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.isNewUser").value(true))
         .andExpect(jsonPath("$.data.user.email").value("user@example.com"));
+    verify(authService).loginWithGoogle("google-id-token", "Mozilla/5.0");
   }
 
   @Test

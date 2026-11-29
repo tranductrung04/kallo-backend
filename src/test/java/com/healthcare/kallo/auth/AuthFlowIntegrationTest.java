@@ -948,9 +948,9 @@ class AuthFlowIntegrationTest {
         .andExpect(status().isUnauthorized());
 
     User user = users.findByNormalizedEmail("all-devices@example.com").orElseThrow();
+    String disabledRefresh = tokenService.issue(user).refreshToken();
     user.setStatus(UserStatus.DISABLED);
     users.saveAndFlush(user);
-    String disabledRefresh = tokenService.issue(user).refreshToken();
     mockMvc
         .perform(
             post("/api/auth/refresh")
@@ -1126,5 +1126,68 @@ class AuthFlowIntegrationTest {
                             .at("/error/code")
                             .asText())
                     .isEqualTo("INVALID_CREDENTIALS"));
+  }
+
+  @Test
+  void disabledUserCannotObtainTokensViaVerifyEmailOrChangePassword() throws Exception {
+    String email = "disabled-gap-" + System.nanoTime() + "@example.com";
+    String registration =
+        mockMvc
+            .perform(
+                post("/api/auth/register")
+                    .header("X-Device-Info", "Android 15; Pixel 8; Kallo 1.2.0")
+                    .contentType(APPLICATION_JSON)
+                    .content(
+                        "{\"email\":\""
+                            + email
+                            + "\",\"password\":\"Password1\",\"displayName\":\"Gap\"}"))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String access = objectMapper.readTree(registration).at("/data/accessToken").asText();
+    User user = users.findByNormalizedEmail(email).orElseThrow();
+    assertThat(refreshTokens.findFirstByUserOrderByCreatedAtDesc(user).orElseThrow().getDeviceInfo())
+        .isEqualTo("Android 15; Pixel 8; Kallo 1.2.0");
+
+    user.setEmailVerified(true);
+    user.setStatus(UserStatus.DISABLED);
+    users.saveAndFlush(user);
+
+    mockMvc
+        .perform(
+            post("/api/auth/verify-email")
+                .header("Authorization", "Bearer " + access)
+                .contentType(APPLICATION_JSON)
+                .content("{\"code\":\"123456\"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(
+            result ->
+                assertThat(
+                        objectMapper
+                            .readTree(result.getResponse().getContentAsString())
+                            .at("/error/code")
+                            .asText())
+                    .isEqualTo("ACCOUNT_DISABLED"));
+
+    mockMvc
+        .perform(
+            post("/api/auth/change-password")
+                .header("Authorization", "Bearer " + access)
+                .contentType(APPLICATION_JSON)
+                .content("{\"currentPassword\":\"Password1\",\"newPassword\":\"NewPassword1\"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(
+            result ->
+                assertThat(
+                        objectMapper
+                            .readTree(result.getResponse().getContentAsString())
+                            .at("/error/code")
+                            .asText())
+                    .isEqualTo("ACCOUNT_DISABLED"));
+
+    // Verify password change was rolled back
+    User reloaded = users.findById(user.getId()).orElseThrow();
+    assertThat(passwordEncoder.matches("Password1", reloaded.getPasswordHash())).isTrue();
   }
 }

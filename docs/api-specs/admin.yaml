@@ -1,0 +1,271 @@
+openapi: 3.1.0
+
+info:
+  title: Kallo Backend — ADMIN User Management API
+  version: 0.1.0
+  summary: Hợp đồng API quản lý người dùng và nhật ký thao tác dành cho Admin (`/api/admin/**`).
+
+servers:
+  - url: http://localhost:8080
+    description: Môi trường dev
+
+tags:
+  - name: Admin Users
+    description: Quản lý danh sách, chi tiết, thiết bị, phiên đăng nhập, khóa/mở khóa, email xác thực/đặt lại mật khẩu và phân quyền admin.
+  - name: Admin Audit Logs
+    description: Truy vấn nhật ký thao tác admin (chỉ đọc).
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/admin/users:
+    get:
+      tags: [Admin Users]
+      operationId: listAdminUsers
+      summary: Danh sách, tìm kiếm và lọc người dùng
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: status
+          in: query
+          schema: { type: string, enum: [ACTIVE, DISABLED] }
+        - name: role
+          in: query
+          schema: { type: string, enum: [USER, ADMIN] }
+        - name: authProvider
+          in: query
+          schema: { type: string, enum: [LOCAL, GOOGLE] }
+        - name: googleLinked
+          in: query
+          schema: { type: boolean }
+        - name: emailVerified
+          in: query
+          schema: { type: boolean }
+        - name: createdFrom
+          in: query
+          schema: { type: string, format: date }
+        - name: createdTo
+          in: query
+          schema: { type: string, format: date }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: sort
+          in: query
+          schema: { type: string, default: createdAt,desc }
+      responses:
+        '200': { description: Danh sách người dùng phân trang }
+        '400': { description: Tham số hoặc khoảng thời gian không hợp lệ }
+        '401': { description: Chưa xác thực }
+        '403': { description: Không có quyền admin đang hoạt động }
+
+  /api/admin/users/{id}:
+    get:
+      tags: [Admin Users]
+      operationId: getAdminUserDetail
+      summary: Chi tiết tài khoản người dùng
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Thông tin chi tiết tài khoản (không chứa hash/token/dữ liệu sức khỏe) }
+        '404': { description: USER_NOT_FOUND }
+
+  /api/admin/users/{id}/devices:
+    get:
+      tags: [Admin Users]
+      operationId: listAdminUserDevices
+      summary: Danh sách thiết bị đã đăng ký của người dùng
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Danh sách thiết bị kèm 6 ký tự cuối của FCM token }
+        '404': { description: USER_NOT_FOUND }
+
+  /api/admin/users/{id}/sessions:
+    get:
+      tags: [Admin Users]
+      operationId: listAdminUserSessions
+      summary: Danh sách phiên đăng nhập đang hoạt động
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Danh sách phiên theo family_id }
+        '404': { description: USER_NOT_FOUND }
+
+  /api/admin/users/{id}/status:
+    patch:
+      tags: [Admin Users]
+      operationId: updateAdminUserStatus
+      summary: Khóa hoặc mở khóa tài khoản người dùng
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, reason]
+              properties:
+                status: { type: string, enum: [ACTIVE, DISABLED] }
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        '200': { description: Trạng thái tài khoản sau cập nhật }
+        '404': { description: USER_NOT_FOUND }
+        '409': { description: CANNOT_MODIFY_SELF hoặc LAST_ADMIN }
+
+  /api/admin/users/{id}/sessions/{familyId}:
+    delete:
+      tags: [Admin Users]
+      operationId: revokeAdminUserSession
+      summary: Thu hồi 1 phiên đăng nhập của người dùng
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: familyId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Đã thu hồi phiên }
+        '404': { description: USER_NOT_FOUND hoặc SESSION_NOT_FOUND }
+        '409': { description: CANNOT_MODIFY_SELF }
+
+  /api/admin/users/{id}/sessions/revoke-all:
+    post:
+      tags: [Admin Users]
+      operationId: revokeAllAdminUserSessions
+      summary: Thu hồi toàn bộ phiên đăng nhập và đóng WebSocket của người dùng
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Đã thu hồi toàn bộ phiên }
+        '404': { description: USER_NOT_FOUND }
+        '409': { description: CANNOT_MODIFY_SELF }
+
+  /api/admin/users/{id}/verification-email:
+    post:
+      tags: [Admin Users]
+      operationId: adminResendVerificationEmail
+      summary: Gửi lại mã xác thực email cho người dùng
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '202': { description: Đã đưa yêu cầu gửi email vào hàng đợi }
+        '404': { description: USER_NOT_FOUND }
+        '409': { description: TARGET_ACCOUNT_DISABLED hoặc EMAIL_ALREADY_VERIFIED }
+        '429': { description: TOO_MANY_REQUESTS }
+
+  /api/admin/users/{id}/password-reset:
+    post:
+      tags: [Admin Users]
+      operationId: adminSendPasswordReset
+      summary: Gửi mã đặt lại mật khẩu cho người dùng
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '202': { description: Đã đưa yêu cầu gửi email vào hàng đợi }
+        '400': { description: PASSWORD_NOT_SET }
+        '404': { description: USER_NOT_FOUND }
+        '409': { description: TARGET_ACCOUNT_DISABLED }
+        '429': { description: TOO_MANY_REQUESTS }
+
+  /api/admin/users/{id}/role:
+    patch:
+      tags: [Admin Users]
+      operationId: updateAdminUserRole
+      summary: Gán hoặc gỡ quyền admin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role, reason]
+              properties:
+                role: { type: string, enum: [USER, ADMIN] }
+                reason: { type: string, minLength: 5, maxLength: 500 }
+      responses:
+        '200': { description: Thông tin tài khoản sau đổi role }
+        '404': { description: USER_NOT_FOUND }
+        '409': { description: CANNOT_MODIFY_SELF, TARGET_EMAIL_NOT_VERIFIED, TARGET_ACCOUNT_DISABLED hoặc LAST_ADMIN }
+
+  /api/admin/audit-logs:
+    get:
+      tags: [Admin Audit Logs]
+      operationId: listAdminAuditLogs
+      summary: Truy vấn lịch sử thao tác admin
+      parameters:
+        - name: targetId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: actorId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: action
+          in: query
+          schema:
+            type: string
+            enum:
+              - USER_DISABLED
+              - USER_ENABLED
+              - SESSION_REVOKED
+              - ALL_SESSIONS_REVOKED
+              - VERIFICATION_EMAIL_SENT
+              - PASSWORD_RESET_SENT
+              - ROLE_CHANGED
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200': { description: Danh sách nhật ký thao tác phân trang }
+        '400': { description: Tham số hoặc khoảng thời gian không hợp lệ }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
