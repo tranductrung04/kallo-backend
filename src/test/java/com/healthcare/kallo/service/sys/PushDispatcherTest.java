@@ -5,6 +5,8 @@ import static org.mockito.Mockito.*;
 
 import java.util.List;
 import org.slf4j.MDC;
+import com.healthcare.kallo.model.auth.enums.UserStatus;
+import com.healthcare.kallo.repository.auth.UserRepository;
 import com.healthcare.kallo.repository.sys.NotificationRepository;
 import java.time.Clock;
 import java.util.UUID;
@@ -41,5 +43,19 @@ class PushDispatcherTest {
         .dispatch(userId, new PushMessage("SYSTEM", "id", "title", "body"));
 
     assertThat(MDC.get("request_id")).isNull();
+  }
+
+  @Test
+  void skipsDisabledUsers() {
+    DeviceService devices = mock(DeviceService.class);
+    PushSender sender = mock(PushSender.class);
+    UserRepository users = mock(UserRepository.class);
+    UUID userId = UUID.randomUUID();
+    when(users.existsByIdAndStatus(userId, UserStatus.ACTIVE)).thenReturn(false);
+
+    new PushDispatcher(devices, sender, mock(NotificationRepository.class), users, Clock.systemUTC())
+        .dispatch(userId, new PushMessage("SYSTEM", "id", "title", "body"));
+
+    verifyNoInteractions(devices, sender);
   }
 }

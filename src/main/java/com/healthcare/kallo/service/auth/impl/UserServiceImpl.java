@@ -8,6 +8,8 @@ import com.healthcare.kallo.dto.request.auth.UpdateUserRequest;
 import com.healthcare.kallo.dto.response.auth.AvatarResponse;
 import com.healthcare.kallo.dto.response.auth.UserProfileResponse;
 import com.healthcare.kallo.model.auth.User;
+import com.healthcare.kallo.model.auth.enums.Role;
+import com.healthcare.kallo.model.auth.enums.UserStatus;
 import com.healthcare.kallo.repository.auth.UserRepository;
 import com.healthcare.kallo.repository.act.WeightLogRepository;
 import com.healthcare.kallo.service.auth.GoogleTokenVerifier;
@@ -119,6 +121,7 @@ public class UserServiceImpl implements UserService {
   }
 
   @Override
+  @Transactional
   public void deleteAccount(UUID userId, DeleteAccountRequest request) {
     User user = findUser(userId);
     boolean confirmed = false;
@@ -130,6 +133,14 @@ public class UserServiceImpl implements UserService {
     }
     if (!confirmed) {
       throw new BusinessException(ErrorCode.INVALID_DELETE_CONFIRMATION);
+    }
+    if (user.getRole() == Role.ADMIN
+        && user.isEmailVerified()
+        && user.getStatus() == UserStatus.ACTIVE) {
+      var activeAdminIds = users.findActiveAdminIdsForUpdate();
+      if (activeAdminIds.stream().noneMatch(id -> !id.equals(userId))) {
+        throw new BusinessException(ErrorCode.LAST_ADMIN);
+      }
     }
     try {
       storage.deletePrefix("avatars/" + userId + "/");

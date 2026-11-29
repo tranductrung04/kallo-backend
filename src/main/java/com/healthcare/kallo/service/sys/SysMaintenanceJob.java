@@ -2,6 +2,7 @@ package com.healthcare.kallo.service.sys;
 
 import com.healthcare.kallo.config.NotificationProperties;
 import com.healthcare.kallo.config.SyncProperties;
+import com.healthcare.kallo.repository.auth.RefreshTokenRepository;
 import com.healthcare.kallo.repository.sys.DeviceTokenRepository;
 import com.healthcare.kallo.repository.sys.NotificationRepository;
 import com.healthcare.kallo.service.sys.sync.SyncEntityHandler;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -24,6 +26,7 @@ public class SysMaintenanceJob {
   private static final Logger log = LoggerFactory.getLogger(SysMaintenanceJob.class);
   private final NotificationRepository notifications;
   private final DeviceTokenRepository devices;
+  private final RefreshTokenRepository refreshTokens;
   private final NotificationProperties properties;
   private final SyncProperties syncProperties;
   private final List<SyncEntityHandler> syncHandlers;
@@ -38,8 +41,22 @@ public class SysMaintenanceJob {
       List<SyncEntityHandler> syncHandlers,
       Clock clock,
       PlatformTransactionManager transactionManager) {
+    this(notifications, devices, null, properties, syncProperties, syncHandlers, clock, transactionManager);
+  }
+
+  @Autowired
+  public SysMaintenanceJob(
+      NotificationRepository notifications,
+      DeviceTokenRepository devices,
+      RefreshTokenRepository refreshTokens,
+      NotificationProperties properties,
+      SyncProperties syncProperties,
+      List<SyncEntityHandler> syncHandlers,
+      Clock clock,
+      PlatformTransactionManager transactionManager) {
     this.notifications = notifications;
     this.devices = devices;
+    this.refreshTokens = refreshTokens;
     this.properties = properties;
     this.syncProperties = syncProperties;
     this.syncHandlers = syncHandlers;
@@ -74,6 +91,14 @@ public class SysMaintenanceJob {
       log.info("Deleted {} stale devices", deleted);
     } catch (RuntimeException e) {
       log.error("Failed to clean stale devices", e);
+    }
+    if (refreshTokens != null) {
+      try {
+        int deleted = transactions.execute(status -> refreshTokens.deleteExpired(now));
+        log.info("Deleted {} expired refresh tokens", deleted);
+      } catch (RuntimeException e) {
+        log.error("Failed to clean expired refresh tokens", e);
+      }
     }
     Instant tombstoneCutoff = now.minus(syncProperties.tombstoneRetention());
     syncHandlers.forEach(handler -> {

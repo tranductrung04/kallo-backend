@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,10 +17,23 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Pageable;
 import com.healthcare.kallo.model.auth.enums.UserStatus;
 
-public interface UserRepository extends JpaRepository<User, UUID> {
+public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificationExecutor<User> {
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select u from User u where u.id = :id")
   Optional<User> findByIdForUpdate(@Param("id") UUID id);
+
+  @Query(
+      value =
+          """
+          SELECT id FROM users
+          WHERE role = 'ADMIN' AND status = 'ACTIVE' AND email_verified = TRUE
+          ORDER BY id
+          FOR UPDATE
+          """,
+      nativeQuery = true)
+  List<UUID> findActiveAdminIdsForUpdate();
+
+  boolean existsByIdAndStatus(UUID id, UserStatus status);
   @Query("""
       select u from User u
       where u.status = :status

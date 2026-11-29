@@ -49,4 +49,30 @@ class WebSocketPhase7Test {
 
     assertThat(registry.register(userId, "session-1", 1)).isTrue();
   }
+
+  @Test
+  void closeAllClosesUserSocketsAndRemovesSessionsWithoutAffectingOthers() throws Exception {
+    var registry = new WebSocketSessionRegistry();
+    UUID targetUser = UUID.randomUUID();
+    UUID otherUser = UUID.randomUUID();
+    org.springframework.web.socket.WebSocketSession socket1 =
+        org.mockito.Mockito.mock(org.springframework.web.socket.WebSocketSession.class);
+    org.springframework.web.socket.WebSocketSession socket2 =
+        org.mockito.Mockito.mock(org.springframework.web.socket.WebSocketSession.class);
+    org.mockito.Mockito.when(socket1.isOpen()).thenReturn(true);
+    org.mockito.Mockito.when(socket2.isOpen()).thenReturn(true);
+
+    registry.register(targetUser, "t-1", 1);
+    registry.attach("t-1", socket1);
+    registry.register(otherUser, "o-1", 1);
+    registry.attach("o-1", socket2);
+
+    registry.closeAll(targetUser);
+
+    org.mockito.Mockito.verify(socket1)
+        .close(org.springframework.web.socket.CloseStatus.POLICY_VIOLATION);
+    org.mockito.Mockito.verify(socket2, org.mockito.Mockito.never()).close(org.mockito.Mockito.any());
+    assertThat(registry.register(targetUser, "t-2", 1)).isTrue();
+    assertThat(registry.register(otherUser, "o-2", 1)).isFalse();
+  }
 }

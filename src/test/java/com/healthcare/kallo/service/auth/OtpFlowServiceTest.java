@@ -170,6 +170,30 @@ class OtpFlowServiceTest {
     verify(resetTokens).save(token);
   }
 
+  @Test
+  void adminPasswordResetThrowsTooManyRequestsWhenRateLimitedAndDispatchesWhenAllowed() {
+    UUID id = UUID.randomUUID();
+    Instant now = Instant.parse("2026-10-21T00:00:00Z");
+    User user = user(id, true);
+    PasswordResetService service =
+        new PasswordResetService(users, resetTokens, new OtpService("otp-test-secret-with-at-least-32-bytes"),
+            email, encoder, tokenService, PROPERTIES, Clock.fixed(now, ZoneOffset.UTC));
+
+    when(resetTokens.countByUserIdAndCreatedAtAfter(eq(id), any(Instant.class))).thenReturn(3L);
+    BusinessException ex =
+        assertThrows(BusinessException.class, () -> service.requestResetByAdmin(user));
+    assertThat(ex.getErrorCode()).isEqualTo(com.healthcare.kallo.common.ErrorCode.TOO_MANY_REQUESTS);
+
+    when(resetTokens.countByUserIdAndCreatedAtAfter(eq(id), any(Instant.class))).thenReturn(0L);
+    when(resetTokens.findTopByUserIdOrderByCreatedAtDesc(id)).thenReturn(Optional.empty());
+    when(resetTokens.findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(id)).thenReturn(Optional.empty());
+
+    service.requestResetByAdmin(user);
+
+    verify(resetTokens).save(any(PasswordResetToken.class));
+    verify(email).sendPasswordResetCode(eq(user), anyString());
+  }
+
   private User user(UUID id, boolean verified) {
     User user = new User();
     user.setId(id);

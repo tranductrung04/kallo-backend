@@ -30,8 +30,9 @@ public class JwtTokenService implements TokenService {
     this.repo = repo;
   }
 
-  public TokenPair issue(User u) {
-    return issue(u, UUID.randomUUID());
+  @Override
+  public TokenPair issue(User u, String deviceInfo) {
+    return issue(u, UUID.randomUUID(), deviceInfo);
   }
 
   @Override
@@ -39,13 +40,16 @@ public class JwtTokenService implements TokenService {
     return accessToken(user);
   }
 
-  private TokenPair issue(User u, UUID familyId) {
+  private TokenPair issue(User u, UUID familyId, String deviceInfo) {
     String access = accessToken(u);
-    String refresh = createRefreshToken(u, familyId);
+    String refresh = createRefreshToken(u, familyId, deviceInfo);
     return new TokenPair(u.getId(), access, refresh);
   }
 
   private String accessToken(User u) {
+    if (u.getStatus() == UserStatus.DISABLED) {
+      throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
+    }
     Instant now = Instant.now();
     JwtClaimsSet claims =
         JwtClaimsSet.builder()
@@ -61,8 +65,9 @@ public class JwtTokenService implements TokenService {
         .getTokenValue();
   }
 
+  @Override
   @Transactional(noRollbackFor = BusinessException.class)
-  public TokenPair rotate(String rawToken) {
+  public TokenPair rotate(String rawToken, String deviceInfo) {
     RefreshToken current =
         repo.findByTokenHash(hash(rawToken)).orElseThrow(
             () -> new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID));
@@ -82,7 +87,8 @@ public class JwtTokenService implements TokenService {
     }
     current.setRevokedAt(now);
     repo.save(current);
-    return issue(current.getUser(), current.getFamilyId());
+    String resolvedDevice = deviceInfo != null ? deviceInfo : current.getDeviceInfo();
+    return issue(current.getUser(), current.getFamilyId(), resolvedDevice);
   }
 
   @Transactional
@@ -105,7 +111,7 @@ public class JwtTokenService implements TokenService {
     repo.findByTokenHash(hash(rawToken)).ifPresent(token -> revokeAll(token.getUser()));
   }
 
-  private String createRefreshToken(User u, UUID familyId) {
+  private String createRefreshToken(User u, UUID familyId, String deviceInfo) {
     byte[] b = new byte[32];
     SECURE_RANDOM.nextBytes(b);
     String token = Base64.getUrlEncoder().withoutPadding().encodeToString(b);
@@ -113,10 +119,22 @@ public class JwtTokenService implements TokenService {
     r.setUser(u);
     r.setFamilyId(familyId);
     r.setTokenHash(hash(token));
+    r.setDeviceInfo(normalizeDeviceInfo(deviceInfo));
     r.setExpiresAt(Instant.now().plusMillis(props.refreshExpiration()));
     r.setCreatedAt(Instant.now());
     repo.save(r);
     return token;
+  }
+
+  private String normalizeDeviceInfo(String deviceInfo) {
+    if (deviceInfo == null || deviceInfo.isBlank()) {
+      return null;
+    }
+    String normalized = deviceInfo.replace('\r', ' ').replace('\n', ' ').trim();
+    if (normalized.isEmpty()) {
+      return null;
+    }
+    return normalized.length() <= 255 ? normalized : normalized.substring(0, 255);
   }
 
   public long accessTokenLifetimeSeconds() {

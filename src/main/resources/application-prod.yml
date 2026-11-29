@@ -32,6 +32,8 @@ spring:
             required: ${MAIL_SMTP_STARTTLS_REQUIRED:true}
 
 app:
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:}
   chat:
     sse-timeout: ${CHAT_SSE_TIMEOUT_SECONDS:60}s
     sse-heartbeat-seconds: ${CHAT_SSE_HEARTBEAT_SECONDS:15}

@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.time.Clock;
 import java.time.Instant;
+import com.healthcare.kallo.model.auth.enums.UserStatus;
+import com.healthcare.kallo.repository.auth.UserRepository;
 import com.healthcare.kallo.repository.sys.NotificationRepository;
 import org.slf4j.MDC;
 import java.util.concurrent.TimeUnit;
@@ -19,15 +21,26 @@ public class PushDispatcher {
   private final DeviceService devices;
   private final PushSender sender;
   private final NotificationRepository notifications;
+  private final UserRepository users;
   private final Clock clock;
   private static final Logger log = LoggerFactory.getLogger(PushDispatcher.class);
 
-  @Autowired
   public PushDispatcher(
       DeviceService devices, PushSender sender, NotificationRepository notifications, Clock clock) {
+    this(devices, sender, notifications, null, clock);
+  }
+
+  @Autowired
+  public PushDispatcher(
+      DeviceService devices,
+      PushSender sender,
+      NotificationRepository notifications,
+      UserRepository users,
+      Clock clock) {
     this.devices = devices;
     this.sender = sender;
     this.notifications = notifications;
+    this.users = users;
     this.clock = clock;
   }
 
@@ -44,6 +57,9 @@ public class PushDispatcher {
   }
 
   private void dispatchNow(UUID userId, PushMessage message) {
+    if (users != null && !users.existsByIdAndStatus(userId, UserStatus.ACTIVE)) {
+      return;
+    }
     long started = System.nanoTime();
     try {
       List<String> tokens = devices.tokensForUser(userId);

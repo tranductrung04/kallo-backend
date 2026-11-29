@@ -44,21 +44,38 @@ public class PasswordResetService {
   public void requestReset(String emailAddress) {
     users.findByNormalizedEmail(EmailNormalizer.normalize(emailAddress)).ifPresent(user -> {
       Instant now = Instant.now(clock);
-      if (tokens.countByUserIdAndCreatedAtAfter(user.getId(), now.minus(Duration.ofHours(1))) >= props.maxOtpPerHour()) {
+      if (isRateLimited(user, now)) {
         return;
       }
-      var latest = tokens.findTopByUserIdOrderByCreatedAtDesc(user.getId());
-      if (latest.isPresent() && latest.get().getCreatedAt().plus(props.resendInterval()).isAfter(now)) {
-        return;
-      }
-      tokens.findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(user.getId()).ifPresent(t -> t.setUsedAt(now));
-      String code = otp.generateCode();
-      PasswordResetToken token = new PasswordResetToken();
-      token.setUser(user); token.setCodeHash(otp.hash(PURPOSE, user.getId(), code));
-      token.setExpiresAt(now.plus(props.otpExpiration())); token.setCreatedAt(now);
-      tokens.save(token);
-      dispatchAfterCommit(() -> email.sendPasswordResetCode(user, code));
+      issueResetCode(user, now);
     });
+  }
+
+  @Transactional
+  public void requestResetByAdmin(User user) {
+    Instant now = Instant.now(clock);
+    if (isRateLimited(user, now)) {
+      throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
+    }
+    issueResetCode(user, now);
+  }
+
+  private boolean isRateLimited(User user, Instant now) {
+    if (tokens.countByUserIdAndCreatedAtAfter(user.getId(), now.minus(Duration.ofHours(1))) >= props.maxOtpPerHour()) {
+      return true;
+    }
+    var latest = tokens.findTopByUserIdOrderByCreatedAtDesc(user.getId());
+    return latest.isPresent() && latest.get().getCreatedAt().plus(props.resendInterval()).isAfter(now);
+  }
+
+  private void issueResetCode(User user, Instant now) {
+    tokens.findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(user.getId()).ifPresent(t -> t.setUsedAt(now));
+    String code = otp.generateCode();
+    PasswordResetToken token = new PasswordResetToken();
+    token.setUser(user); token.setCodeHash(otp.hash(PURPOSE, user.getId(), code));
+    token.setExpiresAt(now.plus(props.otpExpiration())); token.setCreatedAt(now);
+    tokens.save(token);
+    dispatchAfterCommit(() -> email.sendPasswordResetCode(user, code));
   }
 
   @Transactional(noRollbackFor = BusinessException.class)

@@ -102,6 +102,8 @@ app:
   websocket:
     allowed-origins: ${APP_WEBSOCKET_ALLOWED_ORIGINS:*}
     max-sessions-per-user: ${APP_WEBSOCKET_MAX_SESSIONS_PER_USER:3}
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:*}
   notification:
     retention-days: ${APP_NOTIFICATION_RETENTION_DAYS:30}
     reminder-daily-cap: ${APP_NOTIFICATION_REMINDER_DAILY_CAP:6}
@@ -123,6 +125,7 @@ app:
     settings-per-minute: ${APP_RATE_LIMIT_SETTINGS_PER_MINUTE:30}
     websocket-per-minute: ${APP_RATE_LIMIT_WEBSOCKET_PER_MINUTE:10}
     search-per-minute: ${APP_RATE_LIMIT_SEARCH_PER_MINUTE:30}
+    admin-write-per-minute: ${APP_RATE_LIMIT_ADMIN_WRITE_PER_MINUTE:60}
   attribution:
     open-food-facts-url: ${APP_ATTRIBUTION_OFF_URL:https://world.openfoodfacts.org}
     open-food-facts-license: ${APP_ATTRIBUTION_OFF_LICENSE:ODbL-1.0}
