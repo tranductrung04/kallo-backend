@@ -233,6 +233,31 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                   ErrorCode.CHRONIC_CONDITION_CODE_EXISTS.name(),
                   ErrorCode.CHRONIC_CONDITION_CODE_EXISTS.message()));
     }
+    if (message.contains("badges_code_key")) {
+      return ResponseEntity.status(ErrorCode.BADGE_CODE_EXISTS.status())
+          .body(
+              ApiResponse.error(
+                  ErrorCode.BADGE_CODE_EXISTS.name(),
+                  ErrorCode.BADGE_CODE_EXISTS.message()));
+    }
+    if (message.contains("uq_game_adjustments_request")) {
+      return ResponseEntity.status(ErrorCode.IDEMPOTENCY_KEY_REUSED.status())
+          .body(
+              ApiResponse.error(
+                  ErrorCode.IDEMPOTENCY_KEY_REUSED.name(),
+                  ErrorCode.IDEMPOTENCY_KEY_REUSED.message()));
+    }
+    if (message.contains("chk_badges_code")
+        || message.contains("chk_badges_rule_type")
+        || message.contains("chk_badges_threshold")
+        || message.contains("chk_point_transactions_points")
+        || message.contains("chk_challenges_dates")) {
+      return ResponseEntity.status(ErrorCode.VALIDATION_ERROR.status())
+          .body(
+              ApiResponse.error(
+                  ErrorCode.VALIDATION_ERROR.name(),
+                  ErrorCode.VALIDATION_ERROR.message()));
+    }
 
     return ResponseEntity.internalServerError()
         .body(

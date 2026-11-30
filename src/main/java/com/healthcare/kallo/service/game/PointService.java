@@ -5,4 +5,6 @@ import java.util.UUID;
 
 public interface PointService {
   boolean award(UUID userId, PointSource source, UUID sourceId, int points);
+
+  boolean adjust(UUID userId, UUID adjustmentId, int delta);
 }

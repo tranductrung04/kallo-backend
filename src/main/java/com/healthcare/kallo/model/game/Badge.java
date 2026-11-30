@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
@@ -62,6 +63,10 @@ public class Badge {
   @LastModifiedDate
   @Column(nullable = false)
   private Instant updatedAt;
+
+  @Version
+  @Column(nullable = false)
+  private Integer version;
 
   @Override public boolean equals(Object other) { return this == other || (other instanceof Badge that && id != null && id.equals(that.id)); }
   @Override public int hashCode() { return getClass().hashCode(); }

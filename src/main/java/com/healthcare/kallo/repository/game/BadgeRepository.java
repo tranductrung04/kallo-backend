@@ -6,13 +6,21 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface BadgeRepository extends JpaRepository<Badge, UUID> {
+public interface BadgeRepository extends JpaRepository<Badge, UUID>, JpaSpecificationExecutor<Badge> {
   List<Badge> findByActiveTrueOrderBySortOrderAscCodeAsc();
 
   Optional<Badge> findByCode(String code);
+
+  boolean existsByCode(String code);
+
+  long countByActiveTrue();
+
+  @Query("select coalesce(max(b.sortOrder), 0) from Badge b")
+  int findMaxSortOrder();
 
   @Query("""
       select b from Badge b

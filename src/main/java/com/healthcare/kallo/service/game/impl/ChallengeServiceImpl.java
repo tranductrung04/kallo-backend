@@ -73,28 +73,32 @@ public class ChallengeServiceImpl implements ChallengeService {
     if (!filter.equals("available") && !filter.equals("joined") && !filter.equals("completed")) {
       throw new BusinessException(ErrorCode.INVALID_PARAMETER);
     }
-    List<Challenge> available = challenges.findActive();
     var joined = userChallenges.findByUserIdAndStatus(userId, ChallengeStatus.ACTIVE);
     var completed = userChallenges.findByUserIdAndStatus(userId, ChallengeStatus.COMPLETED);
+    if (filter.equals("joined")) {
+      return joined.stream()
+          .sorted(java.util.Comparator.comparing((UserChallenge uc) -> uc.getChallenge().getEndDate())
+              .thenComparing(uc -> uc.getChallenge().getId()))
+          .map(uc -> response(uc.getChallenge(), uc, today))
+          .toList();
+    }
+    if (filter.equals("completed")) {
+      return completed.stream()
+          .sorted(java.util.Comparator.comparing((UserChallenge uc) -> uc.getChallenge().getEndDate())
+              .thenComparing(uc -> uc.getChallenge().getId()))
+          .map(uc -> response(uc.getChallenge(), uc, today))
+          .toList();
+    }
+    List<Challenge> available = challenges.findActive();
     Map<UUID, UserChallenge> participations = new HashMap<>();
     joined.forEach(value -> participations.put(value.getChallenge().getId(), value));
     completed.forEach(value -> participations.put(value.getChallenge().getId(), value));
-    var result = available.stream()
-        .filter(challenge -> filterMatches(filter, challenge, today, participations))
-        .map(challenge -> response(challenge, participations.get(challenge.getId()), today))
+    return available.stream()
+        .filter(challenge -> challenge.getStartDate().compareTo(today) <= 0
+            && challenge.getEndDate().compareTo(today) >= 0
+            && !participations.containsKey(challenge.getId()))
+        .map(challenge -> response(challenge, null, today))
         .toList();
-    return result;
-  }
-
-  private boolean filterMatches(String filter, Challenge challenge, LocalDate today,
-      Map<UUID, UserChallenge> participations) {
-    UserChallenge participation = participations.get(challenge.getId());
-    return switch (filter) {
-      case "joined" -> participation != null && participation.getStatus() == ChallengeStatus.ACTIVE;
-      case "completed" -> participation != null && participation.getStatus() == ChallengeStatus.COMPLETED;
-      default -> challenge.getStartDate().compareTo(today) <= 0 && challenge.getEndDate().compareTo(today) >= 0
-          && participation == null;
-    };
   }
 
   @Override
@@ -104,7 +108,7 @@ public class ChallengeServiceImpl implements ChallengeService {
     Challenge challenge = challenges.findById(challengeId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     LocalDate today = days.today(user);
     UserChallenge participation = userChallenges.findByUserIdAndChallengeId(userId, challengeId).orElse(null);
-    if (!challenge.isActive() || (challenge.getEndDate().isBefore(today) && participation == null)) {
+    if (participation == null && (!challenge.isActive() || challenge.getEndDate().isBefore(today))) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     return response(challenge, participation, today);

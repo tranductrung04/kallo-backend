@@ -31,6 +31,6 @@ class GameConfigTest {
     GameProperties defaults = defaults();
     return new GameProperties(
         new GameProperties.DailyGoal(meals, tolerance), defaults.streak(), defaults.leaderboard(),
-        defaults.friend(), defaults.search(), defaults.challenge(), defaults.ws());
+        defaults.friend(), defaults.search(), defaults.challenge(), defaults.ws(), defaults.admin());
   }
 }

@@ -13,6 +13,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -68,6 +69,10 @@ public class Challenge {
   @LastModifiedDate
   @Column(nullable = false)
   private Instant updatedAt;
+
+  @Version
+  @Column(nullable = false)
+  private Integer version;
 
   @Override public boolean equals(Object other) { return this == other || (other instanceof Challenge that && id != null && id.equals(that.id)); }
   @Override public int hashCode() { return getClass().hashCode(); }

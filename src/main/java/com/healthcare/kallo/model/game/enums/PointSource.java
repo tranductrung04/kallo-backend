@@ -2,5 +2,6 @@ package com.healthcare.kallo.model.game.enums;
 
 public enum PointSource {
   BADGE,
-  CHALLENGE
+  CHALLENGE,
+  ADMIN_ADJUSTMENT
 }

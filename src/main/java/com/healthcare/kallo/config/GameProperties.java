@@ -19,7 +19,14 @@ public record GameProperties(
     @Valid @NotNull Friend friend,
     @Valid @NotNull Search search,
     @Valid @NotNull Challenge challenge,
-    @Valid @NotNull Ws ws) {
+    @Valid @NotNull Ws ws,
+    @Valid Admin admin) {
+
+  public GameProperties {
+    if (admin == null) {
+      admin = new Admin(1000, false);
+    }
+  }
 
   public record DailyGoal(
       @Min(1) int minMeals,
@@ -63,6 +70,10 @@ public record GameProperties(
       allowedOrigins = allowedOrigins == null ? List.of() : List.copyOf(allowedOrigins);
     }
   }
+
+  public record Admin(
+      @Min(1) @Max(10000) int maxPointsAdjustment,
+      boolean adjustmentsEnabled) {}
 
   private static void requirePositive(Duration value, String name) {
     if (value == null || value.isZero() || value.isNegative()) {

@@ -73,14 +73,24 @@ public class BadgeServiceImpl implements BadgeService {
   @Transactional(readOnly = true)
   public List<BadgeResponse> list(UUID userId) {
     List<Badge> available = badges.findByActiveTrueOrderBySortOrderAscCodeAsc();
-    Map<UUID, UserBadge> earned = userBadges.findByUserId(userId).stream()
+    List<UserBadge> userEarned = userBadges.findByUserId(userId);
+    Map<UUID, UserBadge> earned = userEarned.stream()
         .collect(Collectors.toMap(value -> value.getBadge().getId(), Function.identity()));
-    return available.stream().map(badge -> {
-      UserBadge userBadge = earned.get(badge.getId());
-      return new BadgeResponse(badge.getId(), badge.getCode(), badge.getName(), badge.getDescription(),
-          badge.getIconKey(), badge.getPoints(), userBadge != null,
-          userBadge == null ? null : userBadge.getEarnedAt());
-    }).toList();
+    Map<UUID, Badge> merged = new java.util.LinkedHashMap<>();
+    for (Badge badge : available) {
+      merged.put(badge.getId(), badge);
+    }
+    for (UserBadge ub : userEarned) {
+      merged.putIfAbsent(ub.getBadge().getId(), ub.getBadge());
+    }
+    return merged.values().stream()
+        .sorted(java.util.Comparator.comparingInt(Badge::getSortOrder).thenComparing(Badge::getCode))
+        .map(badge -> {
+          UserBadge userBadge = earned.get(badge.getId());
+          return new BadgeResponse(badge.getId(), badge.getCode(), badge.getName(), badge.getDescription(),
+              badge.getIconKey(), badge.getPoints(), userBadge != null,
+              userBadge == null ? null : userBadge.getEarnedAt());
+        }).toList();
   }
 
   @Override
