@@ -33,6 +33,7 @@ import com.healthcare.kallo.service.nutri.NutriAllergyChecker;
 import com.healthcare.kallo.service.plan.MealPlanService;
 import com.healthcare.kallo.service.plan.engine.RuleBasedMenuGenerator;
 import com.healthcare.kallo.service.plan.engine.VectorSimilarityEngine;
+import com.healthcare.kallo.service.profile.ChronicConditionRules;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -500,7 +501,7 @@ public class MealPlanServiceImpl implements MealPlanService {
     List<UserChronicCondition> rows = chronicConditionRepository.findAllByUserIdWithCondition(userId);
     Set<String> codes = new LinkedHashSet<>();
     for (UserChronicCondition ucc : rows) {
-      if (ucc.getCondition() != null && ucc.getCondition().isActive()) {
+      if (ucc.getCondition() != null && ucc.getCondition().getCode() != null) {
         codes.add(ucc.getCondition().getCode().trim().toUpperCase(Locale.ROOT));
       }
     }
@@ -713,7 +714,7 @@ public class MealPlanServiceImpl implements MealPlanService {
     String dateLabel = NAME_DATE_FMT.format(planDate);
     String prefix =
         daysCount > 1 ? "Thực đơn " + daysCount + " ngày từ " : "Thực đơn ngày ";
-    if (conditionCodes.stream().anyMatch(c -> c.startsWith("DIABETES"))) {
+    if (ChronicConditionRules.isDiabetes(conditionCodes)) {
       return "Thực đơn kiểm soát đường huyết " + dateLabel;
     }
     return prefix + dateLabel;

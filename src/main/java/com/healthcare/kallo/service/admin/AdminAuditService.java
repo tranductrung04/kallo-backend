@@ -50,12 +50,27 @@ public class AdminAuditService {
       String reason,
       Map<String, Object> metadata,
       String ipAddress) {
+    return record(actorId, action, targetType, targetId, null, reason, metadata, ipAddress);
+  }
+
+  /** Records an immutable admin audit log entry with an optional string targetKey. */
+  @Transactional
+  public AdminAuditLog record(
+      UUID actorId,
+      AdminAction action,
+      String targetType,
+      UUID targetId,
+      String targetKey,
+      String reason,
+      Map<String, Object> metadata,
+      String ipAddress) {
     AdminAuditLog entry =
         AdminAuditLog.create(
             actorId,
             action,
             targetType,
             targetId,
+            truncate(targetKey, 100),
             truncate(reason, 500),
             metadata == null ? Map.of() : metadata,
             truncate(ipAddress, 45),
@@ -74,6 +89,20 @@ public class AdminAuditService {
       LocalDate to,
       int page,
       int size) {
+    return list(targetId, null, actorId, action, from, to, page, size);
+  }
+
+  /** Queries immutable audit log entries including optional targetKey filtering. */
+  @Transactional(readOnly = true)
+  public PageResponse<AdminAuditLogResponse> list(
+      UUID targetId,
+      String targetKey,
+      UUID actorId,
+      AdminAction action,
+      LocalDate from,
+      LocalDate to,
+      int page,
+      int size) {
     if (page < 0 || size < 1 || size > 100) {
       throw new BusinessException(ErrorCode.INVALID_PARAMETER);
     }
@@ -82,12 +111,16 @@ public class AdminAuditService {
     }
     Instant fromInstant = from == null ? null : from.atStartOfDay(ADMIN_ZONE).toInstant();
     Instant toInstant = to == null ? null : to.plusDays(1).atStartOfDay(ADMIN_ZONE).toInstant();
+    String normalizedTargetKey = truncate(targetKey, 100);
 
     Specification<AdminAuditLog> spec =
         (root, query, cb) -> {
           List<Predicate> predicates = new ArrayList<>();
           if (targetId != null) {
             predicates.add(cb.equal(root.get("targetId"), targetId));
+          }
+          if (normalizedTargetKey != null) {
+            predicates.add(cb.equal(root.get("targetKey"), normalizedTargetKey));
           }
           if (actorId != null) {
             predicates.add(cb.equal(root.get("actorId"), actorId));
@@ -123,6 +156,7 @@ public class AdminAuditService {
         log.getAction(),
         log.getTargetType(),
         log.getTargetId(),
+        log.getTargetKey(),
         log.getReason(),
         log.getMetadata(),
         log.getIpAddress(),

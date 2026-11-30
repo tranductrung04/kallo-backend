@@ -42,6 +42,9 @@ public class AdminAuditLog {
   @Column(name = "target_id", nullable = false, updatable = false)
   private UUID targetId;
 
+  @Column(name = "target_key", length = 100, updatable = false)
+  private String targetKey;
+
   @Column(length = 500, updatable = false)
   private String reason;
 
@@ -65,6 +68,7 @@ public class AdminAuditLog {
       AdminAction action,
       String targetType,
       UUID targetId,
+      String targetKey,
       String reason,
       Map<String, Object> metadata,
       String ipAddress,
@@ -74,6 +78,7 @@ public class AdminAuditLog {
     this.action = action;
     this.targetType = targetType;
     this.targetId = targetId;
+    this.targetKey = targetKey;
     this.reason = reason;
     this.metadata = metadata == null ? new HashMap<>() : new HashMap<>(metadata);
     this.ipAddress = ipAddress;
@@ -91,8 +96,23 @@ public class AdminAuditLog {
       String ipAddress,
       String requestId,
       Instant createdAt) {
+    return create(
+        actorId, action, targetType, targetId, null, reason, metadata, ipAddress, requestId, createdAt);
+  }
+
+  public static AdminAuditLog create(
+      UUID actorId,
+      AdminAction action,
+      String targetType,
+      UUID targetId,
+      String targetKey,
+      String reason,
+      Map<String, Object> metadata,
+      String ipAddress,
+      String requestId,
+      Instant createdAt) {
     return new AdminAuditLog(
-        actorId, action, targetType, targetId, reason, metadata, ipAddress, requestId, createdAt);
+        actorId, action, targetType, targetId, targetKey, reason, metadata, ipAddress, requestId, createdAt);
   }
 
   public Map<String, Object> getMetadata() {

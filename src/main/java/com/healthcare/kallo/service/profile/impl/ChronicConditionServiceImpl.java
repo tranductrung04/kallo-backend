@@ -86,9 +86,14 @@ public class ChronicConditionServiceImpl implements ChronicConditionService {
       return Collections.emptyList();
     }
 
-    Set<UUID> wantedIds = request.conditions().stream()
-        .map(UserChronicConditionItemRequest::conditionId)
-        .collect(Collectors.toSet());
+    Set<UUID> wantedIds = new java.util.HashSet<>();
+    for (UserChronicConditionItemRequest item : request.conditions()) {
+      if (!wantedIds.add(item.conditionId())) {
+        throw new BusinessException(
+            ErrorCode.VALIDATION_ERROR,
+            Map.of("conditions", "duplicate conditionId: " + item.conditionId()));
+      }
+    }
 
     List<ChronicCondition> conditions = conditionRepository.findAllByIdIn(wantedIds);
     if (conditions.size() != wantedIds.size()) {
@@ -97,6 +102,18 @@ public class ChronicConditionServiceImpl implements ChronicConditionService {
 
     Map<UUID, ChronicCondition> conditionMap = conditions.stream()
         .collect(Collectors.toMap(ChronicCondition::getId, Function.identity()));
+
+    Set<UUID> existingIds =
+        userConditionRepository.findAllByUserIdWithCondition(userId).stream()
+            .map(ucc -> ucc.getId().getConditionId())
+            .collect(Collectors.toSet());
+
+    for (UUID wantedId : wantedIds) {
+      ChronicCondition condition = conditionMap.get(wantedId);
+      if (!condition.isActive() && !existingIds.contains(wantedId)) {
+        throw new BusinessException(ErrorCode.INVALID_CONDITION);
+      }
+    }
 
     userConditionRepository.deleteAllByUserId(userId);
 

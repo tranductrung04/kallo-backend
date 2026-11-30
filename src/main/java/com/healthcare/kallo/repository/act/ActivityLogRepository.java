@@ -2,6 +2,7 @@ package com.healthcare.kallo.repository.act;
 
 import com.healthcare.kallo.model.act.ActivityLog;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
@@ -103,5 +104,30 @@ public interface ActivityLogRepository extends JpaRepository<ActivityLog, UUID> 
       """, nativeQuery = true)
   int softDeleteByIdAndUserId(@Param("id") UUID id, @Param("userId") UUID userId,
       @Param("deletedAt") Instant deletedAt);
+
+  interface ActivityTypeUsageStats {
+    long getUsageCount();
+
+    long getDistinctUsers();
+
+    Instant getLastUsedAt();
+  }
+
+  @Query("""
+      SELECT a.activityType.code, COUNT(a)
+      FROM ActivityLog a
+      WHERE a.activityType.code IN :codes AND a.deletedAt IS NULL
+      GROUP BY a.activityType.code
+      """)
+  List<Object[]> countActiveByActivityCodes(@Param("codes") Collection<String> codes);
+
+  @Query("""
+      SELECT COUNT(a) AS usageCount,
+             COUNT(DISTINCT a.user.id) AS distinctUsers,
+             MAX(a.startedAt) AS lastUsedAt
+      FROM ActivityLog a
+      WHERE a.activityType.code = :code AND a.deletedAt IS NULL
+      """)
+  ActivityTypeUsageStats getUsageStatsByCode(@Param("code") String code);
 
 }

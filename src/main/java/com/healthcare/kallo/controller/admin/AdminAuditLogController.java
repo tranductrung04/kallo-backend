@@ -29,12 +29,14 @@ public class AdminAuditLogController {
   @Operation(summary = "List and filter admin audit logs")
   public ApiResponse<PageResponse<AdminAuditLogResponse>> list(
       @RequestParam(required = false) UUID targetId,
+      @RequestParam(required = false) String targetKey,
       @RequestParam(required = false) UUID actorId,
       @RequestParam(required = false) AdminAction action,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "20") int size) {
-    return ApiResponse.success(auditService.list(targetId, actorId, action, from, to, page, size));
+    return ApiResponse.success(
+        auditService.list(targetId, targetKey, actorId, action, from, to, page, size));
   }
 }

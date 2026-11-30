@@ -209,6 +209,48 @@ class HealthChatContextProviderTest {
         .containsEntry("logCount", 2);
   }
 
+  @Test
+  void includesDeactivatedChronicConditionInChatContext() {
+    UUID userId = UUID.randomUUID();
+    User user = new User();
+    user.setId(userId);
+    user.setTimezone("Asia/Ho_Chi_Minh");
+    UserRepository users = mock(UserRepository.class);
+    when(users.findById(userId)).thenReturn(Optional.of(user));
+
+    UserAllergyRepository allergyRepo = mock(UserAllergyRepository.class);
+    when(allergyRepo.findAllByIdUserId(userId)).thenReturn(List.of());
+
+    ChronicCondition inactiveDiabetes = new ChronicCondition();
+    inactiveDiabetes.setCode("DIABETES_T2");
+    inactiveDiabetes.setName("Tiểu đường tuýp 2");
+    inactiveDiabetes.setActive(false);
+    UserChronicCondition ucc = new UserChronicCondition();
+    ucc.setCondition(inactiveDiabetes);
+    UserChronicConditionRepository conditionRepo = mock(UserChronicConditionRepository.class);
+    when(conditionRepo.findAllByUserIdWithCondition(userId)).thenReturn(List.of(ucc));
+
+    HealthChatContextProvider provider = new HealthChatContextProvider(
+        users,
+        allergyRepo,
+        mock(IngredientLookup.class),
+        providerOf(null),
+        providerOf(null),
+        providerOf(null),
+        providerOf(null),
+        providerOf(conditionRepo),
+        providerOf(null),
+        providerOf(null),
+        providerOf(null),
+        providerOf(null),
+        Clock.fixed(Instant.parse("2026-11-26T05:00:00Z"), ZoneOffset.UTC));
+
+    ChatContextData data = provider.get(userId);
+    assertThat(data.chronicConditions())
+        .extracting(ChatContextData.ConditionInfo::code)
+        .containsExactly("DIABETES_T2");
+  }
+
   @SuppressWarnings("unchecked")
   private static <T> ObjectProvider<T> providerOf(T instance) {
     ObjectProvider<T> provider = mock(ObjectProvider.class);
