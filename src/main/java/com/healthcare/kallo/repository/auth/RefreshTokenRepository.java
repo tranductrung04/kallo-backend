@@ -50,6 +50,8 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
   @Query("select max(r.createdAt) from RefreshToken r where r.user.id = :userId")
   Optional<Instant> findLastTokenIssuedAt(@Param("userId") UUID userId);
 
+  boolean existsByFamilyIdAndRevokedAtIsNullAndExpiresAtAfter(UUID familyId, Instant now);
+
   @Query(
       value =
           """

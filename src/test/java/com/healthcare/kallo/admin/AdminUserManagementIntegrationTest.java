@@ -32,10 +32,14 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import org.junit.jupiter.api.MethodOrderer.OrderAnnotation;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -54,6 +58,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
+@TestMethodOrder(OrderAnnotation.class)
 class AdminUserManagementIntegrationTest {
   @Container
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
@@ -86,6 +91,7 @@ class AdminUserManagementIntegrationTest {
   @MockitoBean StorageService storageService;
 
   @Test
+  @Order(1)
   void authorizationAndImmediateDemotionTakeEffectImmediately() throws Exception {
     User admin = createUser("admin-auth-" + System.nanoTime() + "@example.com", Role.ADMIN, true, UserStatus.ACTIVE);
     User regular = createUser("user-auth-" + System.nanoTime() + "@example.com", Role.USER, true, UserStatus.ACTIVE);
@@ -116,6 +122,7 @@ class AdminUserManagementIntegrationTest {
   }
 
   @Test
+  @Order(2)
   void listSearchEscapeAndVietnamTimezoneFilterWork() throws Exception {
     User admin = createUser("admin-list-" + System.nanoTime() + "@example.com", Role.ADMIN, true, UserStatus.ACTIVE);
     User percentUser = createUser("100%_test-" + System.nanoTime() + "@example.com", Role.USER, true, UserStatus.ACTIVE);
@@ -153,6 +160,7 @@ class AdminUserManagementIntegrationTest {
   }
 
   @Test
+  @Order(3)
   void detailDevicesSessionsAndLockUnlockLifecycle() throws Exception {
     User admin = createUser("admin-lock-" + System.nanoTime() + "@example.com", Role.ADMIN, true, UserStatus.ACTIVE);
     User target = createUser("target-lock-" + System.nanoTime() + "@example.com", Role.USER, true, UserStatus.ACTIVE);
@@ -280,6 +288,7 @@ class AdminUserManagementIntegrationTest {
   }
 
   @Test
+  @Order(4)
   void concurrentAdminDemotionKeepsAtLeastOneActiveAdmin() throws Exception {
     User admin1 = createUser("concurrent-admin1-" + System.nanoTime() + "@example.com", Role.ADMIN, true, UserStatus.ACTIVE);
     User admin2 = createUser("concurrent-admin2-" + System.nanoTime() + "@example.com", Role.ADMIN, true, UserStatus.ACTIVE);
@@ -339,6 +348,7 @@ class AdminUserManagementIntegrationTest {
   }
 
   @Test
+  @Order(5)
   void verificationAndPasswordResetAndAuditLogEndpointsWork() throws Exception {
     User admin = createUser("admin-email-" + System.nanoTime() + "@example.com", Role.ADMIN, true, UserStatus.ACTIVE);
     User unverified = createUser("unverified-" + System.nanoTime() + "@example.com", Role.USER, false, UserStatus.ACTIVE);
@@ -365,6 +375,91 @@ class AdminUserManagementIntegrationTest {
                 .param("targetId", unverified.getId().toString()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.items.length()").value(2));
+
+    // Audit log immutability trigger in PostgreSQL must reject UPDATE and DELETE
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                jdbcTemplate.update(
+                    "UPDATE admin_audit_logs SET reason = 'tampered' WHERE target_id = ?",
+                    unverified.getId()))
+        .isInstanceOf(DataAccessException.class);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                jdbcTemplate.update(
+                    "DELETE FROM admin_audit_logs WHERE target_id = ?", unverified.getId()))
+        .isInstanceOf(DataAccessException.class);
+  }
+
+  @Test
+  @Order(6)
+  void revokingSingleSessionInvalidatesOnlyThatSessionAccessTokenImmediately() throws Exception {
+    User admin = createUser("admin-sid-" + System.nanoTime() + "@example.com", Role.ADMIN, true, UserStatus.ACTIVE);
+    User target = createUser("target-sid-" + System.nanoTime() + "@example.com", Role.USER, true, UserStatus.ACTIVE);
+    String adminToken = tokenService.issue(admin).accessToken();
+
+    TokenService.TokenPair session1 = tokenService.issue(target, "Device 1");
+    TokenService.TokenPair session2 = tokenService.issue(target, "Device 2");
+
+    String sessionsBody =
+        mockMvc
+            .perform(get("/api/admin/users/{id}/sessions", target.getId()).header("Authorization", "Bearer " + adminToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.length()").value(2))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    JsonNode sessionsJson = objectMapper.readTree(sessionsBody);
+    String firstFamilyId = null;
+    for (JsonNode item : sessionsJson.path("data")) {
+      if ("Device 1".equals(item.path("deviceInfo").asText())) {
+        firstFamilyId = item.path("familyId").asText();
+      }
+    }
+    assertThat(firstFamilyId).isNotNull();
+
+    mockMvc
+        .perform(
+            delete("/api/admin/users/{id}/sessions/{familyId}", target.getId(), firstFamilyId)
+                .header("Authorization", "Bearer " + adminToken))
+        .andExpect(status().isNoContent());
+
+    // Session 1 access token is rejected immediately via sid revocation; Session 2 remains valid
+    mockMvc
+        .perform(get("/api/users/me").header("Authorization", "Bearer " + session1.accessToken()))
+        .andExpect(status().isUnauthorized());
+    mockMvc
+        .perform(get("/api/users/me").header("Authorization", "Bearer " + session2.accessToken()))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  @Order(7)
+  void disablingUserTakesEffectImmediatelyEvenWhenRedisIsDown() throws Exception {
+    User admin = createUser("admin-redis-down-" + System.nanoTime() + "@example.com", Role.ADMIN, true, UserStatus.ACTIVE);
+    User target = createUser("target-redis-down-" + System.nanoTime() + "@example.com", Role.USER, true, UserStatus.ACTIVE);
+    String adminToken = tokenService.issue(admin).accessToken();
+    String targetToken = tokenService.issue(target).accessToken();
+
+    // Verify target token works and caches in Redis before Redis stops
+    mockMvc
+        .perform(get("/api/users/me").header("Authorization", "Bearer " + targetToken))
+        .andExpect(status().isOk());
+
+    REDIS.stop();
+
+    // Disable target while Redis is down -> DB tokens_valid_after / status blocks target immediately
+    mockMvc
+        .perform(
+            patch("/api/admin/users/{id}/status", target.getId())
+                .header("Authorization", "Bearer " + adminToken)
+                .contentType(APPLICATION_JSON)
+                .content("{\"status\":\"DISABLED\",\"reason\":\"Abuse during Redis outage\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.status").value("DISABLED"));
+
+    mockMvc
+        .perform(get("/api/users/me").header("Authorization", "Bearer " + targetToken))
+        .andExpect(status().isUnauthorized());
   }
 
   private User createUser(String email, Role role, boolean verified, UserStatus status) {

@@ -34,6 +34,11 @@ public class WebSocketSessionRegistry {
   }
 
   public boolean registerWithEviction(UUID userId, String sessionId, Instant expiresAt, int maxSessions) {
+    return registerWithEviction(userId, sessionId, null, expiresAt, maxSessions);
+  }
+
+  public boolean registerWithEviction(
+      UUID userId, String sessionId, UUID familyId, Instant expiresAt, int maxSessions) {
     WebSocketSession evictedSocket = null;
     String evictedId = null;
     synchronized (monitor) {
@@ -50,7 +55,7 @@ public class WebSocketSessionRegistry {
         }
       }
       userSessions = sessions.computeIfAbsent(userId, ignored -> new HashMap<>());
-      userSessions.put(sessionId, new Session(expiresAt, sequence.incrementAndGet()));
+      userSessions.put(sessionId, new Session(expiresAt, sequence.incrementAndGet(), familyId));
       usersBySession.put(sessionId, userId);
       WebSocketSession socket = pendingSockets.remove(sessionId);
       if (socket != null) sockets.put(sessionId, socket);
@@ -61,14 +66,14 @@ public class WebSocketSessionRegistry {
 
   private boolean registerInternal(UUID userId, String sessionId, Instant expiresAt, int maxSessions,
       boolean evictOldest) {
-    if (evictOldest) return registerWithEviction(userId, sessionId, expiresAt, maxSessions);
+    if (evictOldest) return registerWithEviction(userId, sessionId, null, expiresAt, maxSessions);
     if (userId == null || sessionId == null || expiresAt == null || maxSessions < 1) return false;
     synchronized (monitor) {
       UUID registeredUser = usersBySession.get(sessionId);
       if (registeredUser != null) return registeredUser.equals(userId);
       Map<String, Session> userSessions = sessions.computeIfAbsent(userId, ignored -> new HashMap<>());
       if (userSessions.size() >= maxSessions) return false;
-      userSessions.put(sessionId, new Session(expiresAt, sequence.incrementAndGet()));
+      userSessions.put(sessionId, new Session(expiresAt, sequence.incrementAndGet(), null));
       usersBySession.put(sessionId, userId);
       WebSocketSession socket = pendingSockets.remove(sessionId);
       if (socket != null) sockets.put(sessionId, socket);
@@ -151,6 +156,28 @@ public class WebSocketSessionRegistry {
     }
   }
 
+  public void closeByFamily(UUID userId, UUID familyId) {
+    if (userId == null || familyId == null) {
+      return;
+    }
+    var toClose = new ArrayList<ExpiredSession>();
+    synchronized (monitor) {
+      Map<String, Session> userSessions = sessions.get(userId);
+      if (userSessions == null || userSessions.isEmpty()) {
+        return;
+      }
+      for (var entry : new ArrayList<>(userSessions.entrySet())) {
+        if (familyId.equals(entry.getValue().familyId())) {
+          toClose.add(new ExpiredSession(entry.getKey(), sockets.get(entry.getKey())));
+          removeLocked(userId, entry.getKey());
+        }
+      }
+    }
+    for (ExpiredSession session : toClose) {
+      close(session.sessionId(), session.socket());
+    }
+  }
+
   private void removeLocked(UUID userId, String sessionId) {
     Map<String, Session> userSessions = sessions.get(userId);
     if (userSessions == null) return;
@@ -170,7 +197,7 @@ public class WebSocketSessionRegistry {
     }
   }
 
-  private record Session(Instant expiresAt, long sequence) {}
+  private record Session(Instant expiresAt, long sequence, UUID familyId) {}
 
   private record ExpiredSession(String sessionId, WebSocketSession socket) {}
 }

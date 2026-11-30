@@ -9,8 +9,10 @@ import com.healthcare.kallo.config.JwtProperties;
 import com.healthcare.kallo.config.RateLimitTestConfig;
 import com.healthcare.kallo.config.SecurityConfig;
 import com.healthcare.kallo.controller.sys.AttributionController;
+import com.healthcare.kallo.security.auth.ActiveAdminAuthorizationManager;
 import com.healthcare.kallo.security.auth.CustomAccessDeniedHandler;
 import com.healthcare.kallo.security.auth.CustomAuthenticationEntryPoint;
+import com.healthcare.kallo.security.auth.RevokedTokenValidator;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -29,6 +31,8 @@ class AttributionSecurityTest {
 
   @MockitoBean private CustomAuthenticationEntryPoint authenticationEntryPoint;
   @MockitoBean private CustomAccessDeniedHandler accessDeniedHandler;
+  @MockitoBean private RevokedTokenValidator revokedTokenValidator;
+  @MockitoBean private ActiveAdminAuthorizationManager activeAdminAuthorizationManager;
 
   @Test
   void publicAttributionDoesNotRequireToken() throws Exception {

@@ -50,16 +50,17 @@ public class AdminAuditService {
       String reason,
       Map<String, Object> metadata,
       String ipAddress) {
-    AdminAuditLog entry = new AdminAuditLog();
-    entry.setActorId(actorId);
-    entry.setAction(action);
-    entry.setTargetType(targetType);
-    entry.setTargetId(targetId);
-    entry.setReason(truncate(reason, 500));
-    entry.setMetadata(metadata == null ? new HashMap<>() : new HashMap<>(metadata));
-    entry.setIpAddress(truncate(ipAddress, 45));
-    entry.setRequestId(truncate(MDC.get(MDC_REQUEST_ID), 100));
-    entry.setCreatedAt(Instant.now(clock));
+    AdminAuditLog entry =
+        AdminAuditLog.create(
+            actorId,
+            action,
+            targetType,
+            targetId,
+            truncate(reason, 500),
+            metadata == null ? Map.of() : metadata,
+            truncate(ipAddress, 45),
+            truncate(MDC.get(MDC_REQUEST_ID), 100),
+            Instant.now(clock));
     return auditLogs.save(entry);
   }
 

@@ -75,4 +75,27 @@ class WebSocketPhase7Test {
     assertThat(registry.register(targetUser, "t-2", 1)).isTrue();
     assertThat(registry.register(otherUser, "o-2", 1)).isFalse();
   }
+
+  @Test
+  void closeByFamilyClosesOnlyMatchingFamilySessions() throws Exception {
+    var registry = new WebSocketSessionRegistry();
+    UUID userId = UUID.randomUUID();
+    UUID familyA = UUID.randomUUID();
+    UUID familyB = UUID.randomUUID();
+    var socketA = org.mockito.Mockito.mock(org.springframework.web.socket.WebSocketSession.class);
+    var socketB = org.mockito.Mockito.mock(org.springframework.web.socket.WebSocketSession.class);
+    org.mockito.Mockito.when(socketA.isOpen()).thenReturn(true);
+    org.mockito.Mockito.when(socketB.isOpen()).thenReturn(true);
+
+    registry.registerWithEviction(userId, "s-a", familyA, Instant.MAX, 5);
+    registry.attach("s-a", socketA);
+    registry.registerWithEviction(userId, "s-b", familyB, Instant.MAX, 5);
+    registry.attach("s-b", socketB);
+
+    registry.closeByFamily(userId, familyA);
+
+    org.mockito.Mockito.verify(socketA)
+        .close(org.springframework.web.socket.CloseStatus.POLICY_VIOLATION);
+    org.mockito.Mockito.verify(socketB, org.mockito.Mockito.never()).close(org.mockito.Mockito.any());
+  }
 }

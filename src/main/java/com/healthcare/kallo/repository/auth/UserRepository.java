@@ -34,6 +34,19 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
   List<UUID> findActiveAdminIdsForUpdate();
 
   boolean existsByIdAndStatus(UUID id, UserStatus status);
+
+  @Query("select u.status as status, u.tokensValidAfter as tokensValidAfter from User u where u.id = :id")
+  Optional<TokenValidity> findTokenValidityById(@Param("id") UUID id);
+
+  @Modifying
+  @Query("update User u set u.tokensValidAfter = :now, u.updatedAt = :now where u.id = :id")
+  int updateTokensValidAfter(@Param("id") UUID id, @Param("now") Instant now);
+
+  interface TokenValidity {
+    UserStatus getStatus();
+
+    Instant getTokensValidAfter();
+  }
   @Query("""
       select u from User u
       where u.status = :status

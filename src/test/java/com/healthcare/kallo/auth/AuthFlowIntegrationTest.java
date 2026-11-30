@@ -22,6 +22,9 @@ import com.healthcare.kallo.model.auth.enums.UserStatus;
 import com.healthcare.kallo.repository.auth.RefreshTokenRepository;
 import com.healthcare.kallo.repository.auth.EmailVerificationTokenRepository;
 import com.healthcare.kallo.repository.auth.PasswordResetTokenRepository;
+import com.healthcare.kallo.common.BusinessException;
+import com.healthcare.kallo.common.ErrorCode;
+import com.healthcare.kallo.service.auth.AuthService;
 import com.healthcare.kallo.service.auth.TokenService;
 import com.healthcare.kallo.service.auth.GoogleTokenVerifier;
 import com.healthcare.kallo.service.auth.EmailService;
@@ -76,6 +79,8 @@ class AuthFlowIntegrationTest {
   @Autowired PasswordResetTokenRepository passwordResetTokens;
 
   @Autowired TokenService tokenService;
+
+  @Autowired AuthService authService;
 
   @Autowired PasswordEncoder passwordEncoder;
 
@@ -1160,15 +1165,7 @@ class AuthFlowIntegrationTest {
                 .header("Authorization", "Bearer " + access)
                 .contentType(APPLICATION_JSON)
                 .content("{\"code\":\"123456\"}"))
-        .andExpect(status().isForbidden())
-        .andExpect(
-            result ->
-                assertThat(
-                        objectMapper
-                            .readTree(result.getResponse().getContentAsString())
-                            .at("/error/code")
-                            .asText())
-                    .isEqualTo("ACCOUNT_DISABLED"));
+        .andExpect(status().isUnauthorized());
 
     mockMvc
         .perform(
@@ -1176,15 +1173,19 @@ class AuthFlowIntegrationTest {
                 .header("Authorization", "Bearer " + access)
                 .contentType(APPLICATION_JSON)
                 .content("{\"currentPassword\":\"Password1\",\"newPassword\":\"NewPassword1\"}"))
-        .andExpect(status().isForbidden())
-        .andExpect(
-            result ->
-                assertThat(
-                        objectMapper
-                            .readTree(result.getResponse().getContentAsString())
-                            .at("/error/code")
-                            .asText())
-                    .isEqualTo("ACCOUNT_DISABLED"));
+        .andExpect(status().isUnauthorized());
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> authService.verifyEmail(user.getId(), "123456"))
+        .isInstanceOf(BusinessException.class)
+        .extracting(e -> ((BusinessException) e).getErrorCode())
+        .isEqualTo(ErrorCode.ACCOUNT_DISABLED);
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> authService.changePassword(user.getId(), "Password1", "NewPassword1"))
+        .isInstanceOf(BusinessException.class)
+        .extracting(e -> ((BusinessException) e).getErrorCode())
+        .isEqualTo(ErrorCode.ACCOUNT_DISABLED);
 
     // Verify password change was rolled back
     User reloaded = users.findById(user.getId()).orElseThrow();

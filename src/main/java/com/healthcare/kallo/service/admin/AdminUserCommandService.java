@@ -71,50 +71,66 @@ public class AdminUserCommandService {
   public AdminUserDetail updateStatus(
       UUID actorId, UUID targetUserId, UpdateUserStatusRequest request, String ipAddress) {
     String reason = normalizeReason(request.reason());
-    List<UUID> activeAdmins = users.findActiveAdminIdsForUpdate();
+    User snapshot =
+        users
+            .findById(targetUserId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+    if (snapshot.getId().equals(actorId)) {
+      throw new BusinessException(ErrorCode.CANNOT_MODIFY_SELF);
+    }
+
+    List<UUID> activeAdmins = List.of();
+    if (request.status() == UserStatus.DISABLED && snapshot.getRole() == Role.ADMIN) {
+      activeAdmins = users.findActiveAdminIdsForUpdate();
+    }
+
     User target =
         users
             .findByIdForUpdate(targetUserId)
             .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-    if (target.getId().equals(actorId)) {
-      throw new BusinessException(ErrorCode.CANNOT_MODIFY_SELF);
-    }
     if (target.getStatus() == request.status()) {
       return queryService.toDetail(target);
     }
 
     Instant now = Instant.now(clock);
-    if (request.status() == UserStatus.DISABLED) {
-      ensureNotLastActiveAdmin(actorId, target, activeAdmins);
-      long revokedSessions = refreshTokens.countActiveSessions(targetUserId, now);
-      target.setStatus(UserStatus.DISABLED);
-      users.save(target);
-      refreshTokens.revokeByUser(targetUserId, now);
-      int deletedDevices = deviceTokens.deleteAllByUserId(targetUserId);
-      auditService.record(
-          actorId,
-          AdminAction.USER_DISABLED,
-          TARGET_TYPE_USER,
-          targetUserId,
-          reason,
-          Map.of("revokedSessions", revokedSessions, "deletedDevices", deletedDevices),
-          ipAddress);
-      afterCommit(
-          () -> {
-            tokenRevocationStore.revokeBefore(targetUserId, now);
-            webSocketSessions.closeAll(targetUserId);
-          });
-    } else {
-      target.setStatus(UserStatus.ACTIVE);
-      users.save(target);
-      auditService.record(
-          actorId,
-          AdminAction.USER_ENABLED,
-          TARGET_TYPE_USER,
-          targetUserId,
-          reason,
-          Map.of(),
-          ipAddress);
+    switch (request.status()) {
+      case DISABLED -> {
+        if (target.getRole() == Role.ADMIN && activeAdmins.isEmpty()) {
+          activeAdmins = users.findActiveAdminIdsForUpdate();
+        }
+        ensureNotLastActiveAdmin(actorId, target, activeAdmins);
+        long revokedSessions = refreshTokens.countActiveSessions(targetUserId, now);
+        target.setStatus(UserStatus.DISABLED);
+        target.setTokensValidAfter(now);
+        users.save(target);
+        refreshTokens.revokeByUser(targetUserId, now);
+        int deletedDevices = deviceTokens.deleteAllByUserId(targetUserId);
+        auditService.record(
+            actorId,
+            AdminAction.USER_DISABLED,
+            TARGET_TYPE_USER,
+            targetUserId,
+            reason,
+            Map.of("revokedSessions", revokedSessions, "deletedDevices", deletedDevices),
+            ipAddress);
+        afterCommit(
+            () -> {
+              tokenRevocationStore.revokeBefore(targetUserId, now);
+              webSocketSessions.closeAll(targetUserId);
+            });
+      }
+      case ACTIVE -> {
+        target.setStatus(UserStatus.ACTIVE);
+        users.save(target);
+        auditService.record(
+            actorId,
+            AdminAction.USER_ENABLED,
+            TARGET_TYPE_USER,
+            targetUserId,
+            reason,
+            Map.of(),
+            ipAddress);
+      }
     }
     return queryService.toDetail(target);
   }
@@ -140,6 +156,11 @@ public class AdminUserCommandService {
         null,
         Map.of("familyId", familyId.toString()),
         ipAddress);
+    afterCommit(
+        () -> {
+          tokenRevocationStore.revokeSession(familyId);
+          webSocketSessions.closeByFamily(targetUserId, familyId);
+        });
   }
 
   @Transactional
@@ -152,6 +173,7 @@ public class AdminUserCommandService {
     }
     Instant now = Instant.now(clock);
     long revokedSessions = refreshTokens.countActiveSessions(targetUserId, now);
+    users.updateTokensValidAfter(targetUserId, now);
     refreshTokens.revokeByUser(targetUserId, now);
     auditService.record(
         actorId,
@@ -215,14 +237,23 @@ public class AdminUserCommandService {
   public AdminUserDetail updateRole(
       UUID actorId, UUID targetUserId, UpdateUserRoleRequest request, String ipAddress) {
     String reason = normalizeReason(request.reason());
-    List<UUID> activeAdmins = users.findActiveAdminIdsForUpdate();
+    User snapshot =
+        users
+            .findById(targetUserId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+    if (snapshot.getId().equals(actorId)) {
+      throw new BusinessException(ErrorCode.CANNOT_MODIFY_SELF);
+    }
+
+    List<UUID> activeAdmins = List.of();
+    if (snapshot.getRole() == Role.ADMIN && request.role() != Role.ADMIN) {
+      activeAdmins = users.findActiveAdminIdsForUpdate();
+    }
+
     User target =
         users
             .findByIdForUpdate(targetUserId)
             .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-    if (target.getId().equals(actorId)) {
-      throw new BusinessException(ErrorCode.CANNOT_MODIFY_SELF);
-    }
     if (target.getRole() == request.role()) {
       return queryService.toDetail(target);
     }
@@ -234,12 +265,16 @@ public class AdminUserCommandService {
         throw new BusinessException(ErrorCode.TARGET_ACCOUNT_DISABLED);
       }
     } else {
+      if (target.getRole() == Role.ADMIN && activeAdmins.isEmpty()) {
+        activeAdmins = users.findActiveAdminIdsForUpdate();
+      }
       ensureNotLastActiveAdmin(actorId, target, activeAdmins);
     }
 
     Role previousRole = target.getRole();
     Instant now = Instant.now(clock);
     target.setRole(request.role());
+    target.setTokensValidAfter(now);
     users.save(target);
     refreshTokens.revokeByUser(targetUserId, now);
     auditService.record(
@@ -297,7 +332,7 @@ public class AdminUserCommandService {
     try {
       action.run();
     } catch (RuntimeException e) {
-      log.warn("Post-commit admin action failed", e);
+      log.error("Post-commit admin revocation action failed; DB state remains authoritative", e);
     }
   }
 }

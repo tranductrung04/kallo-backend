@@ -37,31 +37,34 @@ public class JwtTokenService implements TokenService {
 
   @Override
   public String issueAccessToken(User user) {
-    return accessToken(user);
+    return accessToken(user, null);
   }
 
   private TokenPair issue(User u, UUID familyId, String deviceInfo) {
-    String access = accessToken(u);
+    String access = accessToken(u, familyId);
     String refresh = createRefreshToken(u, familyId, deviceInfo);
     return new TokenPair(u.getId(), access, refresh);
   }
 
-  private String accessToken(User u) {
+  private String accessToken(User u, UUID familyId) {
     if (u.getStatus() == UserStatus.DISABLED) {
       throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
     }
     Instant now = Instant.now();
-    JwtClaimsSet claims =
+    JwtClaimsSet.Builder claims =
         JwtClaimsSet.builder()
             .subject(u.getId().toString())
             .claim("role", u.getRole().name())
             .claim("email_verified", u.isEmailVerified())
             .id(UUID.randomUUID().toString())
             .issuedAt(now)
-            .expiresAt(now.plusMillis(props.accessExpiration()))
-            .build();
+            .expiresAt(now.plusMillis(props.accessExpiration()));
+    if (familyId != null) {
+      claims.claim("sid", familyId.toString());
+    }
     return encoder
-        .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+        .encode(
+            JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims.build()))
         .getTokenValue();
   }
 

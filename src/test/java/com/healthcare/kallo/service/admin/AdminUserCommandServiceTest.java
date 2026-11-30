@@ -3,7 +3,6 @@ package com.healthcare.kallo.service.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import com.healthcare.kallo.common.BusinessException;
@@ -69,10 +68,10 @@ class AdminUserCommandServiceTest {
   }
 
   @Test
-  void updateStatusDisablesUserRevokesTokensDeletesDevicesClosesWsAndWritesAudit() {
+  void updateStatusDisablesRegularUserWithoutLockingAdminRows() {
     UUID targetId = UUID.randomUUID();
     User target = user(targetId, Role.USER, UserStatus.ACTIVE, true, "hash");
-    when(users.findActiveAdminIdsForUpdate()).thenReturn(List.of(actorId));
+    when(users.findById(targetId)).thenReturn(Optional.of(target));
     when(users.findByIdForUpdate(targetId)).thenReturn(Optional.of(target));
     when(refreshTokens.countActiveSessions(targetId, now)).thenReturn(2L);
     when(deviceTokens.deleteAllByUserId(targetId)).thenReturn(3);
@@ -83,6 +82,8 @@ class AdminUserCommandServiceTest {
             actorId, targetId, new UpdateUserStatusRequest(UserStatus.DISABLED, "Spam activity"), "127.0.0.1");
 
     assertThat(result.status()).isEqualTo(UserStatus.DISABLED);
+    assertThat(target.getTokensValidAfter()).isEqualTo(now);
+    verify(users, never()).findActiveAdminIdsForUpdate();
     verify(users).save(target);
     verify(refreshTokens).revokeByUser(targetId, now);
     verify(deviceTokens).deleteAllByUserId(targetId);
@@ -102,8 +103,7 @@ class AdminUserCommandServiceTest {
   @Test
   void updateStatusIsIdempotentAndRejectsSelfOrLastAdmin() {
     User self = user(actorId, Role.ADMIN, UserStatus.ACTIVE, true, "hash");
-    when(users.findActiveAdminIdsForUpdate()).thenReturn(List.of(actorId));
-    when(users.findByIdForUpdate(actorId)).thenReturn(Optional.of(self));
+    when(users.findById(actorId)).thenReturn(Optional.of(self));
 
     assertThatThrownBy(
             () ->
@@ -113,8 +113,26 @@ class AdminUserCommandServiceTest {
         .extracting(e -> ((BusinessException) e).getErrorCode())
         .isEqualTo(ErrorCode.CANNOT_MODIFY_SELF);
 
+    UUID lastAdminId = UUID.randomUUID();
+    User lastAdmin = user(lastAdminId, Role.ADMIN, UserStatus.ACTIVE, true, "hash");
+    when(users.findById(lastAdminId)).thenReturn(Optional.of(lastAdmin));
+    when(users.findByIdForUpdate(lastAdminId)).thenReturn(Optional.of(lastAdmin));
+    when(users.findActiveAdminIdsForUpdate()).thenReturn(List.of(lastAdminId));
+
+    assertThatThrownBy(
+            () ->
+                service.updateStatus(
+                    actorId,
+                    lastAdminId,
+                    new UpdateUserStatusRequest(UserStatus.DISABLED, "Remove last"),
+                    "127.0.0.1"))
+        .isInstanceOf(BusinessException.class)
+        .extracting(e -> ((BusinessException) e).getErrorCode())
+        .isEqualTo(ErrorCode.FORBIDDEN);
+
     UUID targetId = UUID.randomUUID();
     User alreadyDisabled = user(targetId, Role.USER, UserStatus.DISABLED, true, "hash");
+    when(users.findById(targetId)).thenReturn(Optional.of(alreadyDisabled));
     when(users.findByIdForUpdate(targetId)).thenReturn(Optional.of(alreadyDisabled));
     when(queryService.toDetail(alreadyDisabled)).thenReturn(detail(alreadyDisabled));
 
@@ -124,7 +142,7 @@ class AdminUserCommandServiceTest {
   }
 
   @Test
-  void revokeSessionRejectsWrongUserOrSelfAndWritesAuditOnSuccess() {
+  void revokeSessionRevokesSessionTokenAndWebSocketAndWritesAudit() {
     UUID targetId = UUID.randomUUID();
     UUID familyId = UUID.randomUUID();
     when(users.existsById(targetId)).thenReturn(true);
@@ -143,6 +161,8 @@ class AdminUserCommandServiceTest {
 
     when(refreshTokens.revokeActiveByUserAndFamily(targetId, familyId, now)).thenReturn(1);
     service.revokeSession(actorId, targetId, familyId, "127.0.0.1");
+    verify(tokenRevocationStore).revokeSession(familyId);
+    verify(webSocketSessions).closeByFamily(targetId, familyId);
     verify(auditService)
         .record(
             actorId,
@@ -194,10 +214,10 @@ class AdminUserCommandServiceTest {
   }
 
   @Test
-  void updateRoleEnforcesGuardsRevokesTokensAndRecordsAudit() {
+  void updateRoleEnforcesGuardsSkipsAdminLockOnPromotionAndRecordsAudit() {
     UUID targetId = UUID.randomUUID();
     User unverified = user(targetId, Role.USER, UserStatus.ACTIVE, false, "hash");
-    when(users.findActiveAdminIdsForUpdate()).thenReturn(List.of(actorId));
+    when(users.findById(targetId)).thenReturn(Optional.of(unverified));
     when(users.findByIdForUpdate(targetId)).thenReturn(Optional.of(unverified));
 
     assertThatThrownBy(
@@ -209,11 +229,14 @@ class AdminUserCommandServiceTest {
         .isEqualTo(ErrorCode.TARGET_EMAIL_NOT_VERIFIED);
 
     User verified = user(targetId, Role.USER, UserStatus.ACTIVE, true, "hash");
+    when(users.findById(targetId)).thenReturn(Optional.of(verified));
     when(users.findByIdForUpdate(targetId)).thenReturn(Optional.of(verified));
-    when(queryService.toDetail(verified)).thenReturn(detail(verified));
+    when(queryService.toDetail(verified)).thenAnswer(inv -> detail(inv.getArgument(0)));
 
     service.updateRole(actorId, targetId, new UpdateUserRoleRequest(Role.ADMIN, "Ops team"), "127.0.0.1");
     assertThat(verified.getRole()).isEqualTo(Role.ADMIN);
+    assertThat(verified.getTokensValidAfter()).isEqualTo(now);
+    verify(users, never()).findActiveAdminIdsForUpdate();
     verify(refreshTokens).revokeByUser(targetId, now);
     verify(tokenRevocationStore).revokeBefore(targetId, now);
     verify(auditService)
