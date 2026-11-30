@@ -110,6 +110,11 @@ app:
     max-devices-per-user: ${APP_NOTIFICATION_MAX_DEVICES_PER_USER:10}
     device-retention-days: ${APP_NOTIFICATION_DEVICE_RETENTION_DAYS:60}
     reminder-catch-up: ${APP_NOTIFICATION_REMINDER_CATCH_UP:10m}
+    admin:
+      broadcast-enabled: ${APP_NOTIFICATION_ADMIN_BROADCAST_ENABLED:false}
+      large-audience-confirmation-threshold: ${APP_NOTIFICATION_ADMIN_CONFIRM_THRESHOLD:500}
+      batch-size: ${APP_NOTIFICATION_ADMIN_BATCH_SIZE:50}
+      scheduler-interval: ${APP_NOTIFICATION_ADMIN_SCHEDULER_INTERVAL:15s}
   sync:
     max-operations: ${APP_SYNC_MAX_OPERATIONS:200}
     settle-delay: ${APP_SYNC_SETTLE_DELAY:2s}

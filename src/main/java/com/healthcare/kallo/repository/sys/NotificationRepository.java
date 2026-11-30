@@ -78,4 +78,14 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
   @Modifying
   @Query("delete from Notification n where n.createdAt < :cutoff")
   int deleteCreatedBefore(@Param("cutoff") Instant cutoff);
+
+  @Query("""
+      select count(n),
+             sum(case when n.pushedAt is not null then 1 else 0 end),
+             sum(case when n.read = true then 1 else 0 end),
+             sum(case when n.deletedAt is not null then 1 else 0 end)
+      from Notification n
+      where n.dedupeKey = :dedupeKey
+      """)
+  List<Object[]> summarizeCampaignDelivery(@Param("dedupeKey") String dedupeKey);
 }

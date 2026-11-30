@@ -49,20 +49,33 @@ public class PushDispatcher {
     Map<String, String> previous = MDC.getCopyOfContextMap();
     MDC.put("request_id", requestId());
     try {
-      dispatchNow(userId, message);
+      dispatchNow(userId, message, null);
     } finally {
       if (previous == null) MDC.clear();
       else MDC.setContextMap(previous);
     }
   }
 
-  private void dispatchNow(UUID userId, PushMessage message) {
+  @Async("pushTaskExecutor")
+  public void dispatchToTokens(UUID userId, PushMessage message, List<String> tokens) {
+    Map<String, String> previous = MDC.getCopyOfContextMap();
+    MDC.put("request_id", requestId());
+    try {
+      dispatchNow(userId, message, tokens);
+    } finally {
+      if (previous == null) MDC.clear();
+      else MDC.setContextMap(previous);
+    }
+  }
+
+  private void dispatchNow(UUID userId, PushMessage message, List<String> explicitTokens) {
     if (users != null && !users.existsByIdAndStatus(userId, UserStatus.ACTIVE)) {
       return;
     }
     long started = System.nanoTime();
     try {
-      List<String> tokens = devices.tokensForUser(userId);
+      List<String> tokens =
+          explicitTokens != null ? explicitTokens : devices.tokensForUser(userId);
       List<PushResult> results = sender.send(message, tokens);
       long latencyMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
       Map<PushResult.Status, Long> counts = new java.util.EnumMap<>(PushResult.Status.class);

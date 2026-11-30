@@ -16,6 +16,13 @@ import com.healthcare.kallo.controller.game.GameSettingsController;
 import com.healthcare.kallo.controller.game.LeaderboardController;
 import com.healthcare.kallo.controller.game.StreakController;
 import com.healthcare.kallo.controller.game.UserSearchController;
+import com.healthcare.kallo.controller.sys.AdminNotificationCampaignController;
+import com.healthcare.kallo.controller.sys.AdminNotificationTemplateController;
+import com.healthcare.kallo.controller.sys.AttributionController;
+import com.healthcare.kallo.controller.sys.DeviceController;
+import com.healthcare.kallo.controller.sys.NotificationController;
+import com.healthcare.kallo.controller.sys.NotificationSettingsController;
+import com.healthcare.kallo.controller.sys.SyncController;
 import com.healthcare.kallo.controller.nutri.DailySummaryController;
 import com.healthcare.kallo.controller.nutri.FoodLogController;
 import com.healthcare.kallo.controller.nutri.WaterLogController;
@@ -43,7 +50,7 @@ class OpenApiSpecContractTest {
 
   @Test
   void nutriPlanFoodAndProfileSpecsAreValidYamlWithZeroBrokenRefs() throws Exception {
-    for (String filename : List.of("nutri.yaml", "plan.yaml", "food.yaml", "profile.yaml", "game.yaml")) {
+    for (String filename : List.of("nutri.yaml", "plan.yaml", "food.yaml", "profile.yaml", "game.yaml", "sys.yaml")) {
       Map<String, Object> root = loadSpec(filename);
       assertThat(root.get("openapi")).as(filename).isEqualTo("3.1.0");
       assertThat(root).containsKeys("info", "paths", "components");
@@ -101,6 +108,18 @@ class OpenApiSpecContractTest {
             AdminGameAdjustmentController.class);
     Set<String> gameSpec = extractSpecEndpoints(loadSpec("game.yaml"));
     assertThat(gameSpec).containsExactlyInAnyOrderElementsOf(gameActual);
+
+    Set<String> sysActual =
+        extractEndpoints(
+            AttributionController.class,
+            DeviceController.class,
+            NotificationController.class,
+            NotificationSettingsController.class,
+            SyncController.class,
+            AdminNotificationTemplateController.class,
+            AdminNotificationCampaignController.class);
+    Set<String> sysSpec = extractSpecEndpoints(loadSpec("sys.yaml"));
+    assertThat(sysSpec).containsExactlyInAnyOrderElementsOf(sysActual);
   }
 
   @SuppressWarnings("unchecked")
