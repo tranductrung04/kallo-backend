@@ -49,6 +49,35 @@ public class FoodImageStorageService {
     return objectKey;
   }
 
+  /**
+   * Validates and uploads a system food image to MinIO under {@code
+   * foods/system/{foodId}/{uuid}.ext}.
+   */
+  public String uploadSystemFoodImage(UUID foodId, MultipartFile file) {
+    byte[] bytes = validateAndReadBytes(file);
+    String contentType = detectImageMimeType(bytes);
+    if (contentType == null) {
+      throw new BusinessException(ErrorCode.UNSUPPORTED_IMAGE_TYPE);
+    }
+
+    String ext = "image/png".equals(contentType) ? "png" : "jpg";
+    String objectKey = FOODS_PREFIX + "system/" + foodId + "/" + UUID.randomUUID() + "." + ext;
+    storageService.upload(objectKey, new ByteArrayInputStream(bytes), bytes.length, contentType);
+    return objectKey;
+  }
+
+  /** Copies an existing managed food image object into the system food prefix. */
+  public String copyToSystemFood(String sourceObjectKey, UUID targetFoodId) {
+    if (!isManagedKey(sourceObjectKey)) {
+      throw new BusinessException(ErrorCode.INVALID_FILE);
+    }
+    String lower = sourceObjectKey.toLowerCase(Locale.ROOT);
+    String ext = lower.endsWith(".png") ? "png" : "jpg";
+    String targetKey = FOODS_PREFIX + "system/" + targetFoodId + "/" + UUID.randomUUID() + "." + ext;
+    storageService.copy(sourceObjectKey, targetKey);
+    return targetKey;
+  }
+
   /** Resolves a stored {@code foods.image_url} value into a client-consumable URL. */
   public String resolveImageUrl(String storedImageUrl) {
     if (storedImageUrl == null || storedImageUrl.isBlank()) {

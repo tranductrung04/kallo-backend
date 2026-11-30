@@ -8,12 +8,13 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface FoodRepository extends JpaRepository<Food, UUID> {
+public interface FoodRepository extends JpaRepository<Food, UUID>, JpaSpecificationExecutor<Food> {
 
   interface FoodSuggestionCandidate {
     UUID getId();
@@ -32,7 +33,67 @@ public interface FoodRepository extends JpaRepository<Food, UUID> {
 
   Optional<Food> findByBarcodeAndDeletedAtIsNull(String barcode);
 
+  Optional<Food> findByBarcodeAndOwnerUserIdIsNullAndDeletedAtIsNull(String barcode);
+
+  boolean existsByBarcodeAndOwnerUserIdIsNullAndDeletedAtIsNotNull(String barcode);
+
+  boolean existsByBarcodeAndOwnerUserIdIsNullAndDeletedAtIsNull(String barcode);
+
+  boolean existsByBarcodeAndOwnerUserIdIsNullAndDeletedAtIsNullAndIdNot(String barcode, UUID id);
+
+  Optional<Food> findByIdAndOwnerUserIdIsNull(UUID id);
+
   Optional<Food> findByVietfoodClassId(Integer vietfoodClassId);
+
+  Optional<Food> findByVietfoodClassIdAndOwnerUserIdIsNullAndDeletedAtIsNull(Integer vietfoodClassId);
+
+  List<Food> findByVietfoodClassIdInAndOwnerUserIdIsNullAndDeletedAtIsNull(
+      Collection<Integer> vietfoodClassIds);
+
+  List<Food> findByOwnerUserIdIsNullOrderByNameAsc();
+
+  @Query("""
+      SELECT f FROM Food f
+      LEFT JOIN FETCH f.ingredients fi
+      LEFT JOIN FETCH fi.ingredient
+      WHERE f.id = :id AND f.ownerUserId IS NULL
+      """)
+  Optional<Food> findSharedByIdWithIngredients(@Param("id") UUID id);
+
+  @Query("""
+      SELECT f FROM Food f
+      JOIN f.ingredients fi
+      WHERE fi.ingredient.id = :ingredientId
+        AND f.ownerUserId IS NULL
+        AND f.deletedAt IS NULL
+        AND f.nutritionMode = com.healthcare.kallo.model.food.enums.NutritionMode.RECIPE
+      """)
+  List<Food> findAllActiveSharedRecipesByIngredient(@Param("ingredientId") UUID ingredientId);
+
+  @Query(value = """
+      SELECT EXISTS (
+          SELECT 1 FROM foods
+          WHERE owner_user_id IS NULL
+            AND deleted_at IS NULL
+            AND name_unaccented = immutable_unaccent(lower(CAST(:name AS text)))
+            AND (CAST(:excludeId AS uuid) IS NULL OR id <> CAST(:excludeId AS uuid))
+      )
+      """, nativeQuery = true)
+  boolean existsActiveSharedByNormalizedName(
+      @Param("name") String name, @Param("excludeId") UUID excludeId);
+
+  @Query(value = """
+      SELECT f.* FROM foods f
+      WHERE f.owner_user_id IS NULL
+        AND f.deleted_at IS NULL
+        AND (
+          f.name_unaccented = immutable_unaccent(lower(CAST(:name AS text)))
+          OR similarity(f.name_unaccented, immutable_unaccent(lower(CAST(:name AS text)))) >= 0.3
+        )
+      ORDER BY similarity(f.name_unaccented, immutable_unaccent(lower(CAST(:name AS text)))) DESC
+      LIMIT 10
+      """, nativeQuery = true)
+  List<Food> findSimilarActiveSharedFoods(@Param("name") String name);
 
   @Query("""
       SELECT f FROM Food f

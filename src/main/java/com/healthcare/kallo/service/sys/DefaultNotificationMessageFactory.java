@@ -21,8 +21,12 @@ public class DefaultNotificationMessageFactory implements NotificationMessageFac
     Locale selected = locale != null && locale.getLanguage().equalsIgnoreCase("en")
         ? Locale.ENGLISH : Locale.forLanguageTag("vi");
     String prefix = "notifications." + type.name().toLowerCase(Locale.ROOT);
-    Object[] args = type == NotificationType.CALORIE_OVER
-        ? new Object[] {roundedValue(params, "caloriesIn"), value(params, "thresholdPct")} : new Object[0];
+    Object[] args = switch (type) {
+      case CALORIE_OVER -> new Object[] {roundedValue(params, "caloriesIn"), value(params, "thresholdPct")};
+      case FOOD_SUBMISSION_APPROVED -> new Object[] {value(params, "foodName")};
+      case FOOD_SUBMISSION_REJECTED -> new Object[] {value(params, "foodName"), value(params, "reason")};
+      default -> new Object[0];
+    };
     String title = message(prefix + ".title", selected, args, type.name());
     String body = message(prefix + ".body", selected, args, "Bạn có một thông báo mới");
     String pushTitle = message(prefix + ".push.title", selected, new Object[0], title);

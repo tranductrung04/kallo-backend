@@ -1,6 +1,7 @@
 package com.healthcare.kallo.exception;
 
 import com.healthcare.kallo.common.*;
+import jakarta.persistence.OptimisticLockException;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -8,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.ConversionNotSupportedException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -174,12 +176,41 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         .body(ApiResponse.error(ErrorCode.INVALID_FILE.name(), ErrorCode.INVALID_FILE.message()));
   }
 
+  @ExceptionHandler({ObjectOptimisticLockingFailureException.class, OptimisticLockException.class})
+  public ResponseEntity<ApiResponse<Void>> optimisticLock(Exception e) {
+    return ResponseEntity.status(ErrorCode.VERSION_CONFLICT.status())
+        .body(
+            ApiResponse.error(
+                ErrorCode.VERSION_CONFLICT.name(), ErrorCode.VERSION_CONFLICT.message()));
+  }
+
   @ExceptionHandler(DataIntegrityViolationException.class)
   public ResponseEntity<ApiResponse<Void>> conflict(DataIntegrityViolationException e) {
     log.warn("Data integrity violation while processing request");
-    if (rootMessage(e).contains("uq_users_email")) {
+    String message = rootMessage(e);
+    if (message.contains("uq_users_email")) {
       return ResponseEntity.status(409)
           .body(ApiResponse.error("EMAIL_ALREADY_EXISTS", "Email already exists"));
+    }
+    if (message.contains("uq_foods_shared_barcode")) {
+      return ResponseEntity.status(ErrorCode.DUPLICATE_BARCODE.status())
+          .body(
+              ApiResponse.error(
+                  ErrorCode.DUPLICATE_BARCODE.name(), ErrorCode.DUPLICATE_BARCODE.message()));
+    }
+    if (message.contains("uq_ingredients_system_code")) {
+      return ResponseEntity.status(ErrorCode.INGREDIENT_CODE_EXISTS.status())
+          .body(
+              ApiResponse.error(
+                  ErrorCode.INGREDIENT_CODE_EXISTS.name(),
+                  ErrorCode.INGREDIENT_CODE_EXISTS.message()));
+    }
+    if (message.contains("uq_food_submissions_pending")) {
+      return ResponseEntity.status(ErrorCode.SUBMISSION_ALREADY_PENDING.status())
+          .body(
+              ApiResponse.error(
+                  ErrorCode.SUBMISSION_ALREADY_PENDING.name(),
+                  ErrorCode.SUBMISSION_ALREADY_PENDING.message()));
     }
 
     return ResponseEntity.internalServerError()

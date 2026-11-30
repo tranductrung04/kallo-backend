@@ -187,4 +187,6 @@ public interface UserFoodLogRepository extends JpaRepository<UserFoodLog, UUID> 
       """)
   List<UUID> findLoggedFoodIdsSince(
       @Param("userId") UUID userId, @Param("sinceDate") LocalDate sinceDate);
+
+  long countByFoodIdAndDeletedAtIsNull(UUID foodId);
 }

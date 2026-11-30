@@ -14,17 +14,20 @@ import com.healthcare.kallo.model.food.FoodIngredient;
 import com.healthcare.kallo.model.food.Ingredient;
 import com.healthcare.kallo.model.food.enums.FoodCategory;
 import com.healthcare.kallo.model.food.enums.FoodSource;
+import com.healthcare.kallo.model.food.enums.NutritionMode;
 import com.healthcare.kallo.repository.food.FoodIngredientRepository;
 import com.healthcare.kallo.repository.food.FoodRepository;
 import com.healthcare.kallo.repository.food.IngredientRepository;
 import com.healthcare.kallo.service.food.FoodImageStorageService;
 import com.healthcare.kallo.service.food.FoodNutritionCalculator;
 import com.healthcare.kallo.service.food.FoodService;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
+import com.healthcare.kallo.service.food.FoodValidation;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -104,6 +107,16 @@ public class FoodServiceImpl implements FoodService {
   @Override
   @Transactional
   public FoodResponse createCustomFood(UUID currentUserId, CustomFoodRequest request) {
+    FoodValidation.validateServingGrams(request.defaultServingGrams());
+    FoodValidation.validatePer100gNutrition(
+        request.caloriesPer100g(),
+        request.proteinPer100g(),
+        request.carbsPer100g(),
+        request.fatPer100g(),
+        request.sugarPer100g(),
+        request.fiberPer100g());
+    List<String> mealTypes = FoodValidation.validateAndNormalizeMealTypes(request.suitableMealTypes());
+
     Food food = new Food();
     food.setName(request.name().trim());
     food.setCategory(request.category());
@@ -116,20 +129,14 @@ public class FoodServiceImpl implements FoodService {
     food.setFatPer100g(request.fatPer100g());
     food.setSugarPer100g(request.sugarPer100g());
     food.setFiberPer100g(request.fiberPer100g());
-
-    BigDecimal factor = request.defaultServingGrams().divide(FoodNutritionCalculator.HUNDRED, 4, RoundingMode.HALF_UP);
-    food.setCaloriesPerServing(request.caloriesPer100g().multiply(factor).setScale(0, RoundingMode.HALF_UP).intValue());
-    food.setProteinPerServing(request.proteinPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
-    food.setCarbsPerServing(request.carbsPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
-    food.setFatPerServing(request.fatPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
-    food.setSugarPerServing(request.sugarPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
-    food.setFiberPerServing(request.fiberPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
+    nutritionCalculator.applyServingNutrition(food);
 
     food.setImageUrl(FoodImageStorageService.normalizeExternalImageUrl(request.imageUrl()));
-    food.setSuitableMealTypes(request.suitableMealTypes());
+    food.setSuitableMealTypes(mealTypes);
     food.setSource(FoodSource.USER_CUSTOM);
+    food.setNutritionMode(NutritionMode.MANUAL);
     food.setOwnerUserId(currentUserId);
-    food.setVerified(true);
+    food.setVerified(false);
 
     Food saved = foodRepository.save(food);
     return mapToFoodResponse(saved);
@@ -138,19 +145,28 @@ public class FoodServiceImpl implements FoodService {
   @Override
   @Transactional
   public FoodResponse createRecipeFood(UUID currentUserId, RecipeFoodRequest request) {
+    List<String> mealTypes = FoodValidation.validateAndNormalizeMealTypes(request.suitableMealTypes());
+
     // 1. Validate IDOR & existence of ingredients
     List<FoodIngredient> foodIngredients = new ArrayList<>();
+    Set<UUID> seenIngredientIds = new HashSet<>();
     Food food = new Food();
     food.setName(request.name().trim());
     food.setCategory(request.category());
     food.setDefaultServingName(request.defaultServingName().trim());
     food.setImageUrl(FoodImageStorageService.normalizeExternalImageUrl(request.imageUrl()));
-    food.setSuitableMealTypes(request.suitableMealTypes());
+    food.setSuitableMealTypes(mealTypes);
     food.setSource(FoodSource.USER_CUSTOM);
+    food.setNutritionMode(NutritionMode.RECIPE);
     food.setOwnerUserId(currentUserId);
-    food.setVerified(true);
+    food.setVerified(false);
 
     for (RecipeItemRequest item : request.items()) {
+      if (!seenIngredientIds.add(item.ingredientId())) {
+        throw new BusinessException(
+            ErrorCode.VALIDATION_ERROR,
+            Map.of("items", "duplicate ingredientId: " + item.ingredientId()));
+      }
       Ingredient ingredient = ingredientRepository.findById(item.ingredientId())
           .orElseThrow(() -> new BusinessException(ErrorCode.INGREDIENT_NOT_FOUND));
 
@@ -185,6 +201,16 @@ public class FoodServiceImpl implements FoodService {
   @Override
   @Transactional
   public FoodResponse updateCustomFood(UUID currentUserId, UUID foodId, CustomFoodRequest request) {
+    FoodValidation.validateServingGrams(request.defaultServingGrams());
+    FoodValidation.validatePer100gNutrition(
+        request.caloriesPer100g(),
+        request.proteinPer100g(),
+        request.carbsPer100g(),
+        request.fatPer100g(),
+        request.sugarPer100g(),
+        request.fiberPer100g());
+    List<String> mealTypes = FoodValidation.validateAndNormalizeMealTypes(request.suitableMealTypes());
+
     Food food = requireOwnedCustomFood(currentUserId, foodId, true);
 
     food.setName(request.name().trim());
@@ -198,18 +224,11 @@ public class FoodServiceImpl implements FoodService {
     food.setFatPer100g(request.fatPer100g());
     food.setSugarPer100g(request.sugarPer100g());
     food.setFiberPer100g(request.fiberPer100g());
-
-    BigDecimal factor = request.defaultServingGrams().divide(FoodNutritionCalculator.HUNDRED, 4, RoundingMode.HALF_UP);
-    food.setCaloriesPerServing(request.caloriesPer100g().multiply(factor).setScale(0, RoundingMode.HALF_UP).intValue());
-    food.setProteinPerServing(request.proteinPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
-    food.setCarbsPerServing(request.carbsPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
-    food.setFatPerServing(request.fatPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
-    food.setSugarPerServing(request.sugarPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
-    food.setFiberPerServing(request.fiberPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
+    nutritionCalculator.applyServingNutrition(food);
 
     String previousImageUrl = food.getImageUrl();
     String keyToDelete = resolveUpdatedImageUrl(food, previousImageUrl, request.imageUrl());
-    food.setSuitableMealTypes(request.suitableMealTypes());
+    food.setSuitableMealTypes(mealTypes);
 
     Food saved = foodRepository.save(food);
     if (keyToDelete != null) {
