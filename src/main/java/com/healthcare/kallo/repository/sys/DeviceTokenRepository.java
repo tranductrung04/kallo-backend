@@ -3,15 +3,25 @@ package com.healthcare.kallo.repository.sys;
 import com.healthcare.kallo.model.sys.DeviceToken;
 import com.healthcare.kallo.model.sys.enums.DevicePlatform;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 public interface DeviceTokenRepository extends JpaRepository<DeviceToken, UUID> {
   Optional<DeviceToken> findByToken(String token);
   List<DeviceToken> findByUserIdOrderByLastSeenAtAsc(UUID userId);
+  List<DeviceToken> findByUserIdInOrderByLastSeenAtAsc(Collection<UUID> userIds);
   List<DeviceToken> findByUserIdOrderByLastSeenAtDesc(UUID userId);
+
+  @Query("""
+      select distinct d.appVersion from DeviceToken d
+      where d.appVersion is not null and trim(d.appVersion) <> ''
+      order by d.appVersion asc
+      """)
+  List<String> findDistinctAppVersions();
   long countByUserId(UUID userId);
   void deleteByIdAndUserId(UUID id, UUID userId);
   void deleteByToken(String token);

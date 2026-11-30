@@ -24,12 +24,17 @@ public class NotificationPublisher {
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
   public void onNotificationCreated(NotificationCreatedEvent event) {
+    publishToUser(event.userId(), event.notificationId());
+  }
+
+  @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+  public void publishToUser(UUID userId, UUID notificationId) {
     try {
-      long unreadCount = notifications.unreadCount(event.userId());
-      realtime.sendToUser(event.userId(), "/queue/notifications", "NOTIFICATION_CREATED",
-          new NotificationCreatedMessage(event.notificationId(), unreadCount));
+      long unreadCount = notifications.unreadCount(userId);
+      realtime.sendToUser(userId, "/queue/notifications", "NOTIFICATION_CREATED",
+          new NotificationCreatedMessage(notificationId, unreadCount));
     } catch (RuntimeException e) {
-      log.error("Failed to publish WebSocket notification {}", event.notificationId(), e);
+      log.error("Failed to publish WebSocket notification {}", notificationId, e);
     }
   }
 

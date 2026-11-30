@@ -122,6 +122,15 @@ public enum ErrorCode {
   IDEMPOTENCY_KEY_REUSED(HttpStatus.CONFLICT, "Idempotency key was already used with a different request payload"),
   SELF_ADJUSTMENT_NOT_ALLOWED(HttpStatus.FORBIDDEN, "Admins cannot adjust their own gamification state"),
   GAME_ADJUSTMENTS_DISABLED(HttpStatus.FORBIDDEN, "Gamification manual adjustments are disabled"),
+  NOTIFICATION_TEMPLATE_NOT_FOUND(HttpStatus.NOT_FOUND, "Notification template not found"),
+  NOTIFICATION_TEMPLATE_CODE_EXISTS(HttpStatus.CONFLICT, "Notification template code already exists"),
+  NOTIFICATION_CAMPAIGN_NOT_FOUND(HttpStatus.NOT_FOUND, "Notification campaign not found"),
+  CAMPAIGN_NOT_EDITABLE(HttpStatus.CONFLICT, "Notification campaign can only be edited in DRAFT or SCHEDULED status"),
+  CAMPAIGN_NOT_CANCELLABLE(HttpStatus.CONFLICT, "Notification campaign can only be cancelled in DRAFT or SCHEDULED status"),
+  CAMPAIGN_NOT_SENDABLE(HttpStatus.CONFLICT, "Notification campaign can only be sent or scheduled from DRAFT or SCHEDULED status"),
+  INVALID_SCHEDULE_TIME(HttpStatus.BAD_REQUEST, "Scheduled time must be in the future"),
+  CAMPAIGN_NEEDS_CONFIRMATION(HttpStatus.UNPROCESSABLE_ENTITY, "Large audience broadcast requires explicit confirmation"),
+  ADMIN_BROADCAST_DISABLED(HttpStatus.FORBIDDEN, "Admin notification broadcast is disabled"),
   INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
 
   private final HttpStatus status;

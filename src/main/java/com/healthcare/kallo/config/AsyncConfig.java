@@ -99,6 +99,20 @@ public class AsyncConfig {
     return executor;
   }
 
+  @Bean(name = "notificationCampaignTaskExecutor")
+  Executor notificationCampaignTaskExecutor() {
+    ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+    executor.setCorePoolSize(1);
+    executor.setMaxPoolSize(2);
+    executor.setQueueCapacity(50);
+    executor.setThreadNamePrefix("kallo-notif-campaign-");
+    executor.setTaskDecorator(mdcTaskDecorator());
+    executor.setWaitForTasksToCompleteOnShutdown(true);
+    executor.setAwaitTerminationSeconds(30);
+    executor.initialize();
+    return executor;
+  }
+
   @Bean
   TaskDecorator mdcTaskDecorator() {
     return runnable -> {

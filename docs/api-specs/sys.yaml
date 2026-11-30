@@ -13,6 +13,8 @@ tags:
   - name: Notification settings
   - name: Sync
   - name: Attributions
+  - name: Admin notification templates
+  - name: Admin notification campaigns
 paths:
   /api/app/attributions:
     get:
@@ -117,6 +119,179 @@ paths:
         '200': { description: Changes since cursor. }
         '409': { description: Full resync required. }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/admin/notifications/audience-options:
+    get:
+      tags: [Admin notification campaigns]
+      responses:
+        '200': { description: Available targeting platforms, versions, goals, and safety settings. }
+        '401': { description: Unauthorized. }
+        '403': { description: Admin role required. }
+  /api/admin/notifications/campaigns/estimate:
+    post:
+      tags: [Admin notification campaigns]
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/NotificationAudienceFilterRequest' } }
+      responses:
+        '200': { description: Estimated user and push device counts. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /api/admin/notifications/templates:
+    get:
+      tags: [Admin notification templates]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: sort, in: query, schema: { type: string, default: 'updatedAt,desc' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Paginated templates. }
+    post:
+      tags: [Admin notification templates]
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/CreateNotificationTemplateRequest' } }
+      responses:
+        '201': { description: Created template. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { description: Duplicate template code. }
+  /api/admin/notifications/templates/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/NotificationId' }
+    get:
+      tags: [Admin notification templates]
+      responses:
+        '200': { description: Template detail. }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Admin notification templates]
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/UpdateNotificationTemplateRequest' } }
+      responses:
+        '200': { description: Updated template. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Version conflict. }
+  /api/admin/notifications/templates/{id}/activate:
+    parameters:
+      - { $ref: '#/components/parameters/NotificationId' }
+    post:
+      tags: [Admin notification templates]
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/NotificationVersionedReasonRequest' } }
+      responses:
+        '200': { description: Activated template. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Version conflict. }
+  /api/admin/notifications/templates/{id}/deactivate:
+    parameters:
+      - { $ref: '#/components/parameters/NotificationId' }
+    post:
+      tags: [Admin notification templates]
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/NotificationVersionedReasonRequest' } }
+      responses:
+        '200': { description: Deactivated template. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Version conflict. }
+  /api/admin/notifications/campaigns:
+    get:
+      tags: [Admin notification campaigns]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: status, in: query, schema: { type: string, enum: [DRAFT, SCHEDULED, PROCESSING, COMPLETED, PARTIAL_FAILED, FAILED, CANCELLED] } }
+        - { name: templateId, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: sort, in: query, schema: { type: string, default: 'createdAt,desc' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200': { description: Paginated campaign history. }
+    post:
+      tags: [Admin notification campaigns]
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/CreateNotificationCampaignRequest' } }
+      responses:
+        '200': { description: Idempotent replay. }
+        '201': { description: Campaign created, scheduled, or started. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { description: Admin broadcast disabled. }
+        '409': { description: Idempotency key reused with different payload. }
+        '422': { description: Large audience confirmation required. }
+  /api/admin/notifications/campaigns/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/NotificationId' }
+    get:
+      tags: [Admin notification campaigns]
+      responses:
+        '200': { description: Campaign detail with delivery and live read/push metrics. }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Admin notification campaigns]
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/UpdateNotificationCampaignRequest' } }
+      responses:
+        '200': { description: Updated campaign. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Version conflict or campaign not editable. }
+  /api/admin/notifications/campaigns/{id}/schedule:
+    parameters:
+      - { $ref: '#/components/parameters/NotificationId' }
+    post:
+      tags: [Admin notification campaigns]
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/ScheduleNotificationCampaignRequest' } }
+      responses:
+        '200': { description: Campaign scheduled or rescheduled. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { description: Admin broadcast disabled. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Version conflict or campaign not editable. }
+  /api/admin/notifications/campaigns/{id}/send:
+    parameters:
+      - { $ref: '#/components/parameters/NotificationId' }
+    post:
+      tags: [Admin notification campaigns]
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/SendNotificationCampaignRequest' } }
+      responses:
+        '200': { description: Campaign dispatch started. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { description: Admin broadcast disabled. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Version conflict or campaign not sendable. }
+        '422': { description: Large audience confirmation required. }
+  /api/admin/notifications/campaigns/{id}/cancel:
+    parameters:
+      - { $ref: '#/components/parameters/NotificationId' }
+    post:
+      tags: [Admin notification campaigns]
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: '#/components/schemas/NotificationVersionedReasonRequest' } }
+      responses:
+        '200': { description: Campaign cancelled. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Version conflict or campaign not cancellable. }
 components:
   securitySchemes:
     bearerAuth:
@@ -187,3 +362,11 @@ components:
         data: { type: object, additionalProperties: true }
     ApiResponseAttributions: { type: object }
     ApiErrorResponse: { type: object }
+    NotificationAudienceFilterRequest: { type: object }
+    CreateNotificationTemplateRequest: { type: object }
+    UpdateNotificationTemplateRequest: { type: object }
+    NotificationVersionedReasonRequest: { type: object }
+    CreateNotificationCampaignRequest: { type: object }
+    UpdateNotificationCampaignRequest: { type: object }
+    ScheduleNotificationCampaignRequest: { type: object }
+    SendNotificationCampaignRequest: { type: object }
