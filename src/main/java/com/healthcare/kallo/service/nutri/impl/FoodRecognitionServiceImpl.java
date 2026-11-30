@@ -5,7 +5,9 @@ import com.healthcare.kallo.common.ErrorCode;
 import com.healthcare.kallo.config.NutriProperties;
 import com.healthcare.kallo.dto.response.nutri.AllergicIngredientWarning;
 import com.healthcare.kallo.dto.response.nutri.FoodRecognitionResponse;
+import com.healthcare.kallo.model.food.AiFoodClass;
 import com.healthcare.kallo.model.food.Food;
+import com.healthcare.kallo.repository.food.AiFoodClassRepository;
 import com.healthcare.kallo.repository.food.FoodRepository;
 import com.healthcare.kallo.service.nutri.FoodRecognitionService;
 import com.healthcare.kallo.service.nutri.NutriAllergyChecker;
@@ -46,6 +48,7 @@ public class FoodRecognitionServiceImpl implements FoodRecognitionService {
   private final FoodAiClient foodAiClient;
   private final NutriImageStorageService imageStorageService;
   private final FoodRepository foodRepository;
+  private final AiFoodClassRepository aiFoodClassRepository;
   private final NutriAllergyChecker allergyChecker;
   private final NutriProperties nutriProperties;
   private final TransactionTemplate readOnlyTx;
@@ -60,12 +63,12 @@ public class FoodRecognitionServiceImpl implements FoodRecognitionService {
         foodAiClient,
         imageStorageService,
         foodRepository,
+        null,
         allergyChecker,
         nutriProperties,
         null);
   }
 
-  @Autowired
   public FoodRecognitionServiceImpl(
       FoodAiClient foodAiClient,
       NutriImageStorageService imageStorageService,
@@ -73,9 +76,29 @@ public class FoodRecognitionServiceImpl implements FoodRecognitionService {
       NutriAllergyChecker allergyChecker,
       NutriProperties nutriProperties,
       PlatformTransactionManager transactionManager) {
+    this(
+        foodAiClient,
+        imageStorageService,
+        foodRepository,
+        null,
+        allergyChecker,
+        nutriProperties,
+        transactionManager);
+  }
+
+  @Autowired
+  public FoodRecognitionServiceImpl(
+      FoodAiClient foodAiClient,
+      NutriImageStorageService imageStorageService,
+      FoodRepository foodRepository,
+      AiFoodClassRepository aiFoodClassRepository,
+      NutriAllergyChecker allergyChecker,
+      NutriProperties nutriProperties,
+      PlatformTransactionManager transactionManager) {
     this.foodAiClient = foodAiClient;
     this.imageStorageService = imageStorageService;
     this.foodRepository = foodRepository;
+    this.aiFoodClassRepository = aiFoodClassRepository;
     this.allergyChecker = allergyChecker;
     this.nutriProperties = nutriProperties;
     if (transactionManager != null) {
@@ -128,26 +151,59 @@ public class FoodRecognitionServiceImpl implements FoodRecognitionService {
     List<String> normalizedLabels =
         acceptedItems.stream().map(item -> normalizeLabel(item.label())).distinct().toList();
 
-    // 1 batch SQL lookup against pre-computed lowercase/unaccented name_unaccented column
+    // 1. Lookup via ai_food_classes -> vietfood_class_id first (D6)
+    Map<String, Food> foodByAiClassLabel = new LinkedHashMap<>();
+    if (aiFoodClassRepository != null && !normalizedLabels.isEmpty()) {
+      List<AiFoodClass> classes = aiFoodClassRepository.findByLabelIn(normalizedLabels);
+      if (!classes.isEmpty()) {
+        List<Integer> classIds = classes.stream().map(AiFoodClass::getClassId).distinct().toList();
+        Map<Integer, Food> foodByClassId =
+            foodRepository
+                .findByVietfoodClassIdInAndOwnerUserIdIsNullAndDeletedAtIsNull(classIds)
+                .stream()
+                .filter(food -> food.getDeletedAt() == null)
+                .collect(
+                    Collectors.toMap(
+                        Food::getVietfoodClassId,
+                        Function.identity(),
+                        (existing, replacement) -> existing));
+        for (AiFoodClass aiClass : classes) {
+          Food matched = foodByClassId.get(aiClass.getClassId());
+          if (matched != null) {
+            foodByAiClassLabel.put(aiClass.getLabel(), matched);
+          }
+        }
+      }
+    }
+
+    List<String> remainingLabels =
+        normalizedLabels.stream().filter(label -> !foodByAiClassLabel.containsKey(label)).toList();
+
+    // 2. Fallback: batch SQL lookup against pre-computed lowercase/unaccented name_unaccented column
     Map<String, Food> foodByNormalizedName =
-        foodRepository.findActiveSystemFoodsByNameUnaccentedIn(normalizedLabels).stream()
-            .filter(food -> food.getDeletedAt() == null)
-            .collect(
-                Collectors.toMap(
-                    food ->
-                        normalizeLabel(
-                            food.getNameUnaccented() != null
-                                ? food.getNameUnaccented()
-                                : food.getName()),
-                    Function.identity(),
-                    (existing, replacement) -> existing,
-                    LinkedHashMap::new));
+        remainingLabels.isEmpty()
+            ? new LinkedHashMap<>()
+            : foodRepository.findActiveSystemFoodsByNameUnaccentedIn(remainingLabels).stream()
+                .filter(food -> food.getDeletedAt() == null)
+                .collect(
+                    Collectors.toMap(
+                        food ->
+                            normalizeLabel(
+                                food.getNameUnaccented() != null
+                                    ? food.getNameUnaccented()
+                                    : food.getName()),
+                        Function.identity(),
+                        (existing, replacement) -> existing,
+                        LinkedHashMap::new));
 
     List<FoodRecognitionResponse.RecognizedFoodItem> mapped =
         new ArrayList<>(acceptedItems.size());
     for (FoodAiClient.DetectedItem item : acceptedItems) {
       String normalized = normalizeLabel(item.label());
-      Food food = foodByNormalizedName.get(normalized);
+      Food food = foodByAiClassLabel.get(normalized);
+      if (food == null) {
+        food = foodByNormalizedName.get(normalized);
+      }
       if (food == null) {
         food =
             foodRepository

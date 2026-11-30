@@ -13,7 +13,9 @@ import com.healthcare.kallo.common.BusinessException;
 import com.healthcare.kallo.common.ErrorCode;
 import com.healthcare.kallo.config.NutriProperties;
 import com.healthcare.kallo.dto.response.nutri.FoodRecognitionResponse;
+import com.healthcare.kallo.model.food.AiFoodClass;
 import com.healthcare.kallo.model.food.Food;
+import com.healthcare.kallo.repository.food.AiFoodClassRepository;
 import com.healthcare.kallo.repository.food.FoodRepository;
 import com.healthcare.kallo.repository.profile.UserAllergyRepository;
 import com.healthcare.kallo.service.nutri.NutriAllergyChecker;
@@ -42,6 +44,7 @@ class FoodRecognitionServiceImplTest {
   @Mock private FoodAiClient foodAiClient;
   @Mock private NutriImageStorageService imageStorageService;
   @Mock private FoodRepository foodRepository;
+  @Mock private AiFoodClassRepository aiFoodClassRepository;
   @Mock private UserAllergyRepository userAllergyRepository;
 
   private NutriProperties nutriProperties;
@@ -197,6 +200,44 @@ class FoodRecognitionServiceImplTest {
     assertThat(res.items()).hasSize(1);
     assertThat(res.items().get(0).foodId()).isNull();
     assertThat(res.items().get(0).caloriesPerServing()).isNull();
+  }
+
+  @Test
+  void recognizeResolvesViaAiFoodClassesEvenWhenFoodRenamed() {
+    FoodRecognitionServiceImpl classAwareService =
+        new FoodRecognitionServiceImpl(
+            foodAiClient,
+            imageStorageService,
+            foodRepository,
+            aiFoodClassRepository,
+            new NutriAllergyChecker(userAllergyRepository),
+            nutriProperties,
+            null);
+
+    String tempKey = "temp/" + userId + "/renamed.jpg";
+    when(imageStorageService.uploadTempImage(userId, JPEG_BYTES, "image/jpeg")).thenReturn(tempKey);
+    when(imageStorageService.presignedUrlOrNull(tempKey)).thenReturn("https://minio/renamed.jpg");
+    when(foodAiClient.detect(JPEG_BYTES, "meal.jpg", "image/jpeg"))
+        .thenReturn(new FoodAiClient.FoodAiDetectResponse(true, "banh_mi", 0.92, List.of()));
+
+    AiFoodClass aiClass = new AiFoodClass();
+    aiClass.setClassId(4);
+    aiClass.setLabel("banh mi");
+    when(aiFoodClassRepository.findByLabelIn(List.of("banh mi"))).thenReturn(List.of(aiClass));
+
+    Food renamedFood = food(UUID.randomUUID(), "Bánh mì Sài Gòn đặc biệt", 4, 480);
+    when(foodRepository.findByVietfoodClassIdInAndOwnerUserIdIsNullAndDeletedAtIsNull(List.of(4)))
+        .thenReturn(List.of(renamedFood));
+    when(userAllergyRepository.findAllByIdUserId(userId)).thenReturn(List.of());
+
+    MockMultipartFile file = new MockMultipartFile("image", "meal.jpg", "image/jpeg", JPEG_BYTES);
+    FoodRecognitionResponse res = classAwareService.recognize(userId, file);
+
+    assertThat(res.items()).hasSize(1);
+    assertThat(res.items().get(0).foodId()).isEqualTo(renamedFood.getId());
+    assertThat(res.items().get(0).foodName()).isEqualTo("Bánh mì Sài Gòn đặc biệt");
+    assertThat(res.items().get(0).classId()).isEqualTo(4);
+    verify(foodRepository, never()).findActiveSystemFoodsByNameUnaccentedIn(anyCollection());
   }
 
   private Food food(UUID id, String name, Integer vietfoodClassId, int caloriesPerServing) {

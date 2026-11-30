@@ -92,6 +92,17 @@ public enum ErrorCode {
   LAST_ADMIN(HttpStatus.CONFLICT, "Cannot remove the last active admin"),
   TARGET_ACCOUNT_DISABLED(HttpStatus.CONFLICT, "Target account is disabled"),
   TARGET_EMAIL_NOT_VERIFIED(HttpStatus.CONFLICT, "Target account email is not verified"),
+  DUPLICATE_BARCODE(HttpStatus.CONFLICT, "Barcode is already assigned to another active shared food"),
+  DUPLICATE_FOOD_NAME(HttpStatus.CONFLICT, "A shared food with this name already exists"),
+  INGREDIENT_CODE_EXISTS(HttpStatus.CONFLICT, "An active system ingredient with this code already exists"),
+  VERSION_CONFLICT(HttpStatus.CONFLICT, "Record was modified by another request"),
+  INGREDIENT_IN_USE(HttpStatus.CONFLICT, "Ingredient is in use by foods or user allergies"),
+  SUBMISSION_ALREADY_PENDING(HttpStatus.CONFLICT, "A pending submission already exists for this food"),
+  SUBMISSION_NOT_PENDING(HttpStatus.CONFLICT, "Food submission is no longer pending"),
+  SUBMISSION_NOT_FOUND(HttpStatus.NOT_FOUND, "Food submission not found"),
+  AI_CLASS_NOT_FOUND(HttpStatus.NOT_FOUND, "AI food class not found"),
+  CSV_INVALID(HttpStatus.BAD_REQUEST, "CSV file contains validation errors"),
+  BARCODE_LOOKUP_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Barcode lookup service is temporarily unavailable"),
   INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
 
   private final HttpStatus status;

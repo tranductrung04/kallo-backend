@@ -3,6 +3,7 @@ package com.healthcare.kallo.service.sys;
 import com.healthcare.kallo.config.NotificationProperties;
 import com.healthcare.kallo.config.SyncProperties;
 import com.healthcare.kallo.repository.auth.RefreshTokenRepository;
+import com.healthcare.kallo.repository.food.BarcodeMissRepository;
 import com.healthcare.kallo.repository.sys.DeviceTokenRepository;
 import com.healthcare.kallo.repository.sys.NotificationRepository;
 import com.healthcare.kallo.service.sys.sync.SyncEntityHandler;
@@ -27,6 +28,7 @@ public class SysMaintenanceJob {
   private final NotificationRepository notifications;
   private final DeviceTokenRepository devices;
   private final RefreshTokenRepository refreshTokens;
+  private final BarcodeMissRepository barcodeMisses;
   private final NotificationProperties properties;
   private final SyncProperties syncProperties;
   private final List<SyncEntityHandler> syncHandlers;
@@ -41,10 +43,9 @@ public class SysMaintenanceJob {
       List<SyncEntityHandler> syncHandlers,
       Clock clock,
       PlatformTransactionManager transactionManager) {
-    this(notifications, devices, null, properties, syncProperties, syncHandlers, clock, transactionManager);
+    this(notifications, devices, null, null, properties, syncProperties, syncHandlers, clock, transactionManager);
   }
 
-  @Autowired
   public SysMaintenanceJob(
       NotificationRepository notifications,
       DeviceTokenRepository devices,
@@ -54,12 +55,27 @@ public class SysMaintenanceJob {
       List<SyncEntityHandler> syncHandlers,
       Clock clock,
       PlatformTransactionManager transactionManager) {
+    this(notifications, devices, refreshTokens, null, properties, syncProperties, syncHandlers, clock, transactionManager);
+  }
+
+  @Autowired
+  public SysMaintenanceJob(
+      NotificationRepository notifications,
+      DeviceTokenRepository devices,
+      RefreshTokenRepository refreshTokens,
+      BarcodeMissRepository barcodeMisses,
+      NotificationProperties properties,
+      SyncProperties syncProperties,
+      List<SyncEntityHandler> syncHandlers,
+      Clock clock,
+      PlatformTransactionManager transactionManager) {
     this.notifications = notifications;
     this.devices = devices;
     this.refreshTokens = refreshTokens;
+    this.barcodeMisses = barcodeMisses;
     this.properties = properties;
-    this.syncProperties = syncProperties;
     this.syncHandlers = syncHandlers;
+    this.syncProperties = syncProperties;
     this.clock = clock;
     this.transactions = new TransactionTemplate(transactionManager);
   }
@@ -98,6 +114,14 @@ public class SysMaintenanceJob {
         log.info("Deleted {} expired refresh tokens", deleted);
       } catch (RuntimeException e) {
         log.error("Failed to clean expired refresh tokens", e);
+      }
+    }
+    if (barcodeMisses != null) {
+      try {
+        transactions.executeWithoutResult(status -> barcodeMisses.deleteExpired(now));
+        log.info("Cleaned expired barcode miss cache entries");
+      } catch (RuntimeException e) {
+        log.error("Failed to clean expired barcode miss cache entries", e);
       }
     }
     Instant tombstoneCutoff = now.minus(syncProperties.tombstoneRetention());

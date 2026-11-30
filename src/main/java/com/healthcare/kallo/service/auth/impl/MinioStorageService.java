@@ -48,6 +48,24 @@ public class MinioStorageService implements StorageService {
   }
 
   @Override
+  public void copy(String sourceObjectKey, String targetObjectKey) {
+    try {
+      client.copyObject(
+          CopyObjectArgs.builder()
+              .bucket(properties.bucket())
+              .object(targetObjectKey)
+              .source(
+                  CopySource.builder()
+                      .bucket(properties.bucket())
+                      .object(sourceObjectKey)
+                      .build())
+              .build());
+    } catch (Exception e) {
+      throw new IllegalStateException("Unable to copy object", e);
+    }
+  }
+
+  @Override
   public void delete(String objectKey) {
     try {
       client.removeObject(

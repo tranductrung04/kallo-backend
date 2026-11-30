@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.healthcare.kallo.config.NotificationProperties;
 import com.healthcare.kallo.config.SyncProperties;
 import com.healthcare.kallo.repository.auth.RefreshTokenRepository;
+import com.healthcare.kallo.repository.food.BarcodeMissRepository;
 import com.healthcare.kallo.repository.sys.DeviceTokenRepository;
 import com.healthcare.kallo.repository.sys.NotificationRepository;
 import com.healthcare.kallo.service.sys.sync.SyncEntityHandler;
@@ -95,6 +96,29 @@ class SysMaintenanceJobTest {
     job.run();
 
     verify(refreshTokens).deleteExpired(now);
+  }
+
+  @Test
+  void cleansExpiredBarcodeMisses() {
+    NotificationRepository notifications = mock(NotificationRepository.class);
+    DeviceTokenRepository devices = mock(DeviceTokenRepository.class);
+    RefreshTokenRepository refreshTokens = mock(RefreshTokenRepository.class);
+    BarcodeMissRepository barcodeMisses = mock(BarcodeMissRepository.class);
+    Instant now = Instant.parse("2026-11-13T00:00:00Z");
+    var job = new SysMaintenanceJob(
+        notifications,
+        devices,
+        refreshTokens,
+        barcodeMisses,
+        new NotificationProperties(30, 6, 10, 60, Duration.ofMinutes(10)),
+        new SyncProperties(200, Duration.ofSeconds(2), Duration.ofDays(30), 500, 1000, Duration.ofMinutes(5)),
+        List.of(),
+        Clock.fixed(now, ZoneOffset.UTC),
+        new NoopTransactionManager());
+
+    job.run();
+
+    verify(barcodeMisses).deleteExpired(now);
   }
 
   private static final class NoopTransactionManager implements PlatformTransactionManager {

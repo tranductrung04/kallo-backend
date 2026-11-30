@@ -7,103 +7,133 @@ import com.healthcare.kallo.model.food.BarcodeMiss;
 import com.healthcare.kallo.model.food.Food;
 import com.healthcare.kallo.model.food.enums.FoodCategory;
 import com.healthcare.kallo.model.food.enums.FoodSource;
+import com.healthcare.kallo.model.food.enums.NutritionMode;
+import com.healthcare.kallo.repository.food.BarcodeLookupFailureRepository;
 import com.healthcare.kallo.repository.food.BarcodeMissRepository;
 import com.healthcare.kallo.repository.food.FoodRepository;
+import com.healthcare.kallo.service.food.BarcodeMissRecorder;
 import com.healthcare.kallo.service.food.BarcodeService;
 import com.healthcare.kallo.service.food.FoodNutritionCalculator;
+import com.healthcare.kallo.service.food.FoodValidation;
 import com.healthcare.kallo.service.food.client.OpenFoodFactsClient;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Slf4j
 public class BarcodeServiceImpl implements BarcodeService {
+
+  private static final Logger log = LoggerFactory.getLogger(BarcodeServiceImpl.class);
 
   private final FoodRepository foodRepository;
   private final BarcodeMissRepository barcodeMissRepository;
+  private final BarcodeLookupFailureRepository failureRepository;
+  private final BarcodeMissRecorder barcodeMissRecorder;
   private final OpenFoodFactsClient openFoodFactsClient;
   private final FoodServiceImpl foodService;
+  private final FoodNutritionCalculator nutritionCalculator;
+  private final Clock clock;
 
+  @Autowired
   public BarcodeServiceImpl(
       FoodRepository foodRepository,
       BarcodeMissRepository barcodeMissRepository,
+      BarcodeLookupFailureRepository failureRepository,
+      BarcodeMissRecorder barcodeMissRecorder,
       OpenFoodFactsClient openFoodFactsClient,
-      FoodServiceImpl foodService) {
+      FoodServiceImpl foodService,
+      FoodNutritionCalculator nutritionCalculator,
+      Clock clock) {
     this.foodRepository = foodRepository;
     this.barcodeMissRepository = barcodeMissRepository;
+    this.failureRepository = failureRepository;
+    this.barcodeMissRecorder = barcodeMissRecorder;
     this.openFoodFactsClient = openFoodFactsClient;
     this.foodService = foodService;
+    this.nutritionCalculator = nutritionCalculator;
+    this.clock = clock;
   }
 
   @Override
   @Transactional
   public FoodResponse getFoodByBarcode(UUID currentUserId, String barcode) {
-    if (barcode == null || barcode.trim().isEmpty() || !barcode.trim().matches("^[0-9A-Za-z-]{3,64}$")) {
+    String normalizedBarcode = FoodValidation.normalizeAndValidateBarcode(barcode);
+    if (normalizedBarcode == null) {
       throw new BusinessException(ErrorCode.INVALID_BARCODE);
     }
-    String normalizedBarcode = barcode.trim();
 
-    // 1. Local Cache Hit (DB lookup)
-    Optional<Food> localFood = foodRepository.findByBarcodeAndDeletedAtIsNull(normalizedBarcode);
+    // 1. Active shared food hit
+    Optional<Food> localFood =
+        foodRepository.findByBarcodeAndOwnerUserIdIsNullAndDeletedAtIsNull(normalizedBarcode);
     if (localFood.isPresent()) {
       return foodService.mapToFoodResponse(localFood.get());
     }
 
-    // 2. Check active miss cache
-    Optional<BarcodeMiss> activeMiss = barcodeMissRepository.findActiveMiss(normalizedBarcode, Instant.now());
-    if (activeMiss.isPresent()) {
+    // 2. Hidden shared food exists -> do NOT call Open Food Facts or re-create
+    if (foodRepository.existsByBarcodeAndOwnerUserIdIsNullAndDeletedAtIsNotNull(normalizedBarcode)) {
       throw new BusinessException(ErrorCode.BARCODE_NOT_FOUND);
     }
 
-    // 3. Read-Through to Open Food Facts
-    Optional<OpenFoodFactsClient.OffProductDto> offProduct = openFoodFactsClient.fetchProduct(normalizedBarcode);
-    if (offProduct.isEmpty()) {
-      // Record cache miss for 7 days
+    Instant now = Instant.now(clock);
+
+    // 3. Check active miss cache
+    Optional<BarcodeMiss> activeMiss = barcodeMissRepository.findActiveMiss(normalizedBarcode, now);
+    if (activeMiss.isPresent()) {
       try {
-        barcodeMissRepository.save(new BarcodeMiss(normalizedBarcode, Instant.now().plus(7, ChronoUnit.DAYS)));
-      } catch (Exception e) {
-        log.warn("Could not save barcode miss for {}: {}", normalizedBarcode, e.getMessage());
+        barcodeMissRecorder.recordActiveMissHit(normalizedBarcode, now);
+      } catch (RuntimeException e) {
+        log.warn("Could not increment failure count for {}: {}", normalizedBarcode, e.getMessage());
       }
       throw new BusinessException(ErrorCode.BARCODE_NOT_FOUND);
     }
 
-    // Save newly discovered OFF product
-    OpenFoodFactsClient.OffProductDto dto = offProduct.get();
-    Food food = new Food();
-    food.setName(dto.name());
-    food.setCategory(FoodCategory.OTHER);
-    food.setDefaultServingName(dto.defaultServingName());
-    food.setDefaultServingGrams(dto.defaultServingGrams());
-    food.setCaloriesPer100g(dto.caloriesPer100g());
-    food.setProteinPer100g(dto.proteinPer100g());
-    food.setCarbsPer100g(dto.carbsPer100g());
-    food.setFatPer100g(dto.fatPer100g());
-    food.setSugarPer100g(dto.sugarPer100g());
-    food.setFiberPer100g(dto.fiberPer100g());
+    // 4. Read-Through to Open Food Facts
+    OpenFoodFactsClient.FetchResult result = openFoodFactsClient.fetchProduct(normalizedBarcode);
+    return switch (result) {
+      case OpenFoodFactsClient.FetchResult.Found found -> {
+        OpenFoodFactsClient.OffProductDto dto = found.product();
+        Food food = new Food();
+        food.setName(dto.name());
+        food.setCategory(FoodCategory.OTHER);
+        food.setDefaultServingName(dto.defaultServingName());
+        food.setDefaultServingGrams(dto.defaultServingGrams());
+        food.setCaloriesPer100g(dto.caloriesPer100g());
+        food.setProteinPer100g(dto.proteinPer100g());
+        food.setCarbsPer100g(dto.carbsPer100g());
+        food.setFatPer100g(dto.fatPer100g());
+        food.setSugarPer100g(dto.sugarPer100g());
+        food.setFiberPer100g(dto.fiberPer100g());
+        nutritionCalculator.applyServingNutrition(food);
+        food.setImageUrl(dto.imageUrl());
+        food.setBarcode(normalizedBarcode);
+        food.setSource(FoodSource.OFF);
+        food.setNutritionMode(NutritionMode.MANUAL);
+        food.setVerified(false);
+        food.setSuitableMealTypes(List.of("BREAKFAST", "LUNCH", "DINNER", "SNACK"));
 
-    BigDecimal factor = dto.defaultServingGrams().divide(FoodNutritionCalculator.HUNDRED, 4, RoundingMode.HALF_UP);
-    food.setCaloriesPerServing(dto.caloriesPer100g().multiply(factor).setScale(0, RoundingMode.HALF_UP).intValue());
-    food.setProteinPerServing(dto.proteinPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
-    food.setCarbsPerServing(dto.carbsPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
-    food.setFatPerServing(dto.fatPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
-    food.setSugarPerServing(dto.sugarPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
-    food.setFiberPerServing(dto.fiberPer100g().multiply(factor).setScale(1, RoundingMode.HALF_UP));
-
-    food.setImageUrl(dto.imageUrl());
-    food.setBarcode(normalizedBarcode);
-    food.setSource(FoodSource.OFF);
-    food.setVerified(true);
-    food.setSuitableMealTypes(List.of("BREAKFAST", "LUNCH", "DINNER", "SNACK"));
-
-    Food saved = foodRepository.save(food);
-    return foodService.mapToFoodResponse(saved);
+        Food saved = foodRepository.save(food);
+        failureRepository.resolveByBarcode(normalizedBarcode, saved.getId());
+        yield foodService.mapToFoodResponse(saved);
+      }
+      case OpenFoodFactsClient.FetchResult.NotFound ignored -> {
+        try {
+          barcodeMissRecorder.recordNewMiss(
+              normalizedBarcode, now, now.plus(7, ChronoUnit.DAYS));
+        } catch (RuntimeException e) {
+          log.warn("Could not save barcode miss for {}: {}", normalizedBarcode, e.getMessage());
+        }
+        throw new BusinessException(ErrorCode.BARCODE_NOT_FOUND);
+      }
+      case OpenFoodFactsClient.FetchResult.Unavailable ignored ->
+          throw new BusinessException(ErrorCode.BARCODE_LOOKUP_UNAVAILABLE);
+    };
   }
 }

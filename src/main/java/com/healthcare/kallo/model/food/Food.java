@@ -2,6 +2,7 @@ package com.healthcare.kallo.model.food;
 
 import com.healthcare.kallo.model.food.enums.FoodCategory;
 import com.healthcare.kallo.model.food.enums.FoodSource;
+import com.healthcare.kallo.model.food.enums.NutritionMode;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -115,6 +116,17 @@ public class Food {
 
   @Column(name = "deleted_at")
   private Instant deletedAt;
+
+  @Version
+  @Column(name = "version", nullable = false)
+  private Integer version = 0;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "nutrition_mode", nullable = false, length = 10)
+  private NutritionMode nutritionMode = NutritionMode.MANUAL;
+
+  @Column(name = "allergen_reviewed_at")
+  private Instant allergenReviewedAt;
 
   @CreatedDate
   @Column(name = "created_at", nullable = false, updatable = false)

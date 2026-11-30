@@ -15,6 +15,10 @@ public interface UserAllergyRepository extends JpaRepository<UserAllergy, UserAl
 
   List<UserAllergy> findAllByIdUserId(UUID userId);
 
+  boolean existsByIdIngredientId(UUID ingredientId);
+
+  long countByIdIngredientId(UUID ingredientId);
+
   @Modifying
   @Query("DELETE FROM UserAllergy ua WHERE ua.id.userId = :userId")
   void deleteAllByUserId(@Param("userId") UUID userId);

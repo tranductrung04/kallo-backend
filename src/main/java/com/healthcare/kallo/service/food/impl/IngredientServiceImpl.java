@@ -10,6 +10,7 @@ import com.healthcare.kallo.model.food.enums.FoodSource;
 import com.healthcare.kallo.repository.food.FoodRepository;
 import com.healthcare.kallo.repository.food.IngredientRepository;
 import com.healthcare.kallo.service.food.FoodNutritionCalculator;
+import com.healthcare.kallo.service.food.FoodValidation;
 import com.healthcare.kallo.service.food.IngredientService;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -48,7 +49,13 @@ public class IngredientServiceImpl implements IngredientService {
   @Override
   @Transactional
   public IngredientResponse createCustomIngredient(UUID currentUserId, CustomIngredientRequest request) {
-    validateMacros(request.proteinPer100g(), request.carbsPer100g(), request.fatPer100g());
+    FoodValidation.validatePer100gIngredientNutrition(
+        request.caloriesPer100g(),
+        request.proteinPer100g(),
+        request.carbsPer100g(),
+        request.fatPer100g(),
+        request.sugarPer100g(),
+        request.fiberPer100g());
 
     // Check rate limit: 30 items / user / day
     Instant oneDayAgo = Instant.now().minus(24, ChronoUnit.HOURS);
@@ -88,7 +95,13 @@ public class IngredientServiceImpl implements IngredientService {
       throw new BusinessException(ErrorCode.FORBIDDEN_INGREDIENT_ACCESS);
     }
 
-    validateMacros(request.proteinPer100g(), request.carbsPer100g(), request.fatPer100g());
+    FoodValidation.validatePer100gIngredientNutrition(
+        request.caloriesPer100g(),
+        request.proteinPer100g(),
+        request.carbsPer100g(),
+        request.fatPer100g(),
+        request.sugarPer100g(),
+        request.fiberPer100g());
 
     ingredient.setName(request.name().trim());
     ingredient.setCaloriesPer100g(request.caloriesPer100g());

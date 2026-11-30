@@ -7,12 +7,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface IngredientRepository extends JpaRepository<Ingredient, UUID> {
+public interface IngredientRepository
+    extends JpaRepository<Ingredient, UUID>, JpaSpecificationExecutor<Ingredient> {
 
   @Query("SELECT i FROM Ingredient i WHERE i.isAllergen = true AND i.ownerUserId IS NULL AND i.isActive = true ORDER BY i.name ASC")
   List<Ingredient> findAllCommonAllergens();
@@ -42,6 +44,18 @@ public interface IngredientRepository extends JpaRepository<Ingredient, UUID> {
       @Param("allergenOnly") boolean allergenOnly);
 
   Optional<Ingredient> findByIdAndOwnerUserId(UUID id, UUID ownerUserId);
+
+  Optional<Ingredient> findByIdAndOwnerUserIdIsNull(UUID id);
+
+  Optional<Ingredient> findByCodeAndOwnerUserIdIsNull(String code);
+
+  boolean existsByCodeAndOwnerUserIdIsNull(String code);
+
+  boolean existsByCodeAndOwnerUserIdIsNullAndIdNot(String code, UUID id);
+
+  List<Ingredient> findByOwnerUserIdIsNullOrderByNameAsc();
+
+  List<Ingredient> findByCodeInAndOwnerUserIdIsNull(Collection<String> codes);
 
   @Query("SELECT count(i) FROM Ingredient i WHERE i.ownerUserId = :userId AND i.createdAt >= :since")
   long countByOwnerUserIdAndCreatedAtAfter(@Param("userId") UUID userId, @Param("since") Instant since);

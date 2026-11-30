@@ -65,6 +65,10 @@ public class Ingredient {
   @Column(name = "is_active", nullable = false)
   private boolean isActive = true;
 
+  @Version
+  @Column(name = "version", nullable = false)
+  private Integer version = 0;
+
   @CreatedDate
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
