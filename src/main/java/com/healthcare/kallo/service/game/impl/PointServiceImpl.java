@@ -30,6 +30,18 @@ public class PointServiceImpl implements PointService {
     return inserted;
   }
 
+  @Override
+  @Transactional
+  public boolean adjust(UUID userId, UUID adjustmentId, int delta) {
+    if (delta == 0) return false;
+    boolean inserted =
+        transactions.insertIfAbsent(
+                userId, delta, PointSource.ADMIN_ADJUSTMENT.name(), adjustmentId)
+            == 1;
+    if (inserted) afterCommit(() -> leaderboard.changed(userId, LeaderboardMetric.POINTS));
+    return inserted;
+  }
+
   private void afterCommit(Runnable action) {
     if (!TransactionSynchronizationManager.isSynchronizationActive()) {
       action.run();

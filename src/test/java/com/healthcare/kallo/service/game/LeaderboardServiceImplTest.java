@@ -48,7 +48,7 @@ class LeaderboardServiceImplTest {
     GameProperties properties = defaults();
     properties = new GameProperties(properties.dailyGoal(), properties.streak(),
         new GameProperties.Leaderboard(properties.leaderboard().zone(), false, Duration.ofMillis(1)),
-        properties.friend(), properties.search(), properties.challenge(), properties.ws());
+        properties.friend(), properties.search(), properties.challenge(), properties.ws(), properties.admin());
     service = new LeaderboardServiceImpl(friendships, users, settings, streaks, points, progress, storage,
         properties, Clock.fixed(Instant.parse("2026-11-16T03:00:00Z"), ZoneId.of("UTC")),
         new UserDayResolver(Clock.fixed(Instant.parse("2026-11-16T03:00:00Z"), ZoneId.of("UTC"))));
@@ -81,6 +81,19 @@ class LeaderboardServiceImplTest {
     LeaderboardResponse response = service.get(ME, LeaderboardMetric.POINTS);
 
     assertThat(response.entries()).extracting("userId").containsExactly(ME);
+  }
+
+  @Test
+  void clampsNegativeWeeklyPointsToZero() {
+    var negative = sum(ME, -35);
+    var positive = sum(FRIEND, 15);
+    when(points.sumPoints(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any(),
+        org.mockito.ArgumentMatchers.any())).thenReturn(List.of(negative, positive));
+
+    LeaderboardResponse response = service.get(ME, LeaderboardMetric.POINTS);
+
+    assertThat(response.me().value()).isZero();
+    assertThat(response.entries()).extracting("value").containsExactly(15L, 0L);
   }
 
   private static User user(UUID id, String name) {

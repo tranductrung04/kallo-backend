@@ -6,5 +6,9 @@ import java.util.UUID;
 public interface StreakService {
   void recompute(UUID userId);
 
+  default void recompute(UUID userId, boolean resetLongest) {
+    recompute(userId);
+  }
+
   StreakResponse get(UUID userId);
 }

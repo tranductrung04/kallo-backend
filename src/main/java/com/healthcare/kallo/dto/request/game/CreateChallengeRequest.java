@@ -1,6 +1,7 @@
 package com.healthcare.kallo.dto.request.game;
 
 import com.healthcare.kallo.model.game.enums.ChallengeMetric;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -16,6 +17,6 @@ public record CreateChallengeRequest(
     @NotNull @Positive Integer targetValue,
     @NotNull LocalDate startDate,
     @NotNull LocalDate endDate,
-    @NotNull @Min(0) Integer pointsReward,
+    @NotNull @Min(0) @Max(10000) Integer pointsReward,
     UUID badgeId,
     @NotNull Boolean active) {}

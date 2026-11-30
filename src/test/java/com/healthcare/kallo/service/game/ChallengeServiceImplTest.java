@@ -147,6 +147,31 @@ class ChallengeServiceImplTest {
         .extracting("errorCode").isEqualTo(com.healthcare.kallo.common.ErrorCode.CHALLENGE_NOT_JOINABLE);
   }
 
+  @Test
+  void g8KeepsDeactivatedChallengeAccessibleToParticipantsAndRejectsNewJoins() {
+    challenge.setActive(false);
+    when(challenges.findById(CHALLENGE_ID)).thenReturn(Optional.of(challenge));
+    when(userChallenges.findByUserIdAndChallengeId(USER_ID, CHALLENGE_ID))
+        .thenReturn(Optional.of(participation));
+
+    assertThat(service.get(USER_ID, CHALLENGE_ID).joined()).isTrue();
+
+    when(userChallenges.findByUserIdAndStatus(USER_ID, ChallengeStatus.ACTIVE))
+        .thenReturn(List.of(participation));
+    when(userChallenges.findByUserIdAndStatus(USER_ID, ChallengeStatus.COMPLETED))
+        .thenReturn(List.of());
+    assertThat(service.list(USER_ID, "joined")).hasSize(1);
+
+    when(userChallenges.findByUserIdAndChallengeId(USER_ID, CHALLENGE_ID))
+        .thenReturn(Optional.empty());
+    assertThatThrownBy(() -> service.get(USER_ID, CHALLENGE_ID))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode").isEqualTo(com.healthcare.kallo.common.ErrorCode.NOT_FOUND);
+    assertThatThrownBy(() -> service.join(USER_ID, CHALLENGE_ID))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode").isEqualTo(com.healthcare.kallo.common.ErrorCode.CHALLENGE_NOT_JOINABLE);
+  }
+
   private DailyProgress waterDay(LocalDate date) {
     return new DailyProgress(date, 1, null, null, 2_000, 2_000, 0, null);
   }

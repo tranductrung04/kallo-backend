@@ -111,6 +111,17 @@ public enum ErrorCode {
   ACTIVITY_TYPE_PROTECTED(HttpStatus.CONFLICT, "Protected core activity type cannot be deactivated"),
   CATEGORY_CHANGE_NOT_ALLOWED(HttpStatus.CONFLICT, "Cannot change category to or from WALKING/RUNNING"),
   MET_CHANGE_NEEDS_CONFIRMATION(HttpStatus.UNPROCESSABLE_ENTITY, "MET change exceeds 30% and requires explicit confirmation"),
+  BADGE_NOT_FOUND(HttpStatus.NOT_FOUND, "Badge not found"),
+  CHALLENGE_NOT_FOUND(HttpStatus.NOT_FOUND, "Challenge not found"),
+  BADGE_CODE_EXISTS(HttpStatus.CONFLICT, "Badge code already exists"),
+  BADGE_LOCKED(HttpStatus.CONFLICT, "Badge rule and threshold cannot be modified after users have earned it"),
+  BADGE_RULE_NOT_SUPPORTED(HttpStatus.CONFLICT, "Badge rule type is not supported yet"),
+  BADGE_LINKED_TO_ACTIVE_CHALLENGE(HttpStatus.CONFLICT, "Badge is linked to active non-ended challenges"),
+  CHALLENGE_DATES_LOCKED(HttpStatus.CONFLICT, "Challenge dates conflict with existing participations or current date"),
+  POINTS_WOULD_GO_NEGATIVE(HttpStatus.CONFLICT, "Adjustment would cause total user points to become negative"),
+  IDEMPOTENCY_KEY_REUSED(HttpStatus.CONFLICT, "Idempotency key was already used with a different request payload"),
+  SELF_ADJUSTMENT_NOT_ALLOWED(HttpStatus.FORBIDDEN, "Admins cannot adjust their own gamification state"),
+  GAME_ADJUSTMENTS_DISABLED(HttpStatus.FORBIDDEN, "Gamification manual adjustments are disabled"),
   INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
 
   private final HttpStatus status;

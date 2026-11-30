@@ -35,6 +35,8 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 
   boolean existsByIdAndStatus(UUID id, UserStatus status);
 
+  long countByStatus(UserStatus status);
+
   @Query("select u.status as status, u.tokensValidAfter as tokensValidAfter from User u where u.id = :id")
   Optional<TokenValidity> findTokenValidityById(@Param("id") UUID id);
 

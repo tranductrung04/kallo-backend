@@ -16,6 +16,8 @@ tags:
   - name: Leaderboard
   - name: Admin badges
   - name: Admin challenges
+  - name: Admin gamification stats
+  - name: Admin gamification adjustments
 paths:
   /api/users/me/game-settings:
     get:
@@ -203,8 +205,17 @@ paths:
   /api/admin/badges:
     get:
       tags: [Admin badges]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: ruleType, in: query, schema: { $ref: '#/components/schemas/BadgeRuleType' } }
+        - { name: includeStats, in: query, schema: { type: boolean, default: false } }
+        - { name: sort, in: query, schema: { type: string, default: 'sortOrder,asc' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
       responses:
-        '200': { $ref: '#/components/responses/AdminBadgeList' }
+        '200': { $ref: '#/components/responses/AdminBadgePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
@@ -213,7 +224,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/BadgeRequest' }
+            schema: { $ref: '#/components/schemas/CreateBadgeRequest' }
       responses:
         '201': { $ref: '#/components/responses/AdminBadge' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -224,13 +235,20 @@ paths:
   /api/admin/badges/{id}:
     parameters:
       - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [Admin badges]
+      responses:
+        '200': { $ref: '#/components/responses/AdminBadge' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Admin badges]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/BadgeRequest' }
+            schema: { $ref: '#/components/schemas/UpdateBadgeRequest' }
       responses:
         '200': { $ref: '#/components/responses/AdminBadge' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -239,11 +257,89 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /api/admin/badges/{id}/activate:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [Admin badges]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminVersionedReasonRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AdminBadge' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/badges/{id}/deactivate:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [Admin badges]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminVersionedReasonRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AdminBadge' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/badges/{id}/stats:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [Admin gamification stats]
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 365, default: 30 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminBadgeStats' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/admin/badges/{id}/recipients:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [Admin gamification stats]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminBadgeRecipientPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/admin/challenges:
     get:
       tags: [Admin challenges]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: metric, in: query, schema: { $ref: '#/components/schemas/ChallengeMetric' } }
+        - { name: state, in: query, schema: { type: string, enum: [UPCOMING, ONGOING, ENDED] } }
+        - { name: includeStats, in: query, schema: { type: boolean, default: false } }
+        - { name: sort, in: query, schema: { type: string, default: 'endDate,desc' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
       responses:
-        '200': { $ref: '#/components/responses/AdminChallengeList' }
+        '200': { $ref: '#/components/responses/AdminChallengePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
@@ -252,26 +348,209 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ChallengeRequest' }
+            schema: { $ref: '#/components/schemas/CreateChallengeRequest' }
       responses:
         '201': { $ref: '#/components/responses/AdminChallenge' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
   /api/admin/challenges/{id}:
     parameters:
       - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [Admin challenges]
+      responses:
+        '200': { $ref: '#/components/responses/AdminChallenge' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Admin challenges]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ChallengeRequest' }
+            schema: { $ref: '#/components/schemas/UpdateChallengeRequest' }
       responses:
         '200': { $ref: '#/components/responses/AdminChallenge' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/challenges/{id}/activate:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [Admin challenges]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminVersionedReasonRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AdminChallenge' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/challenges/{id}/deactivate:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [Admin challenges]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminVersionedReasonRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AdminChallenge' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/challenges/{id}/stats:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [Admin gamification stats]
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 365, default: 30 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminChallengeStats' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/admin/challenges/{id}/participants:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [Admin gamification stats]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, COMPLETED, EXPIRED] } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: sort, in: query, schema: { type: string, default: 'joinedAt,desc' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminChallengeParticipantPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/admin/gamification/overview:
+    get:
+      tags: [Admin gamification stats]
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 365, default: 30 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminGameOverview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/admin/users/{userId}/game:
+    parameters:
+      - { $ref: '#/components/parameters/UserId' }
+    get:
+      tags: [Admin gamification adjustments]
+      responses:
+        '200': { $ref: '#/components/responses/AdminUserGameState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/admin/users/{userId}/game/point-transactions:
+    parameters:
+      - { $ref: '#/components/parameters/UserId' }
+    get:
+      tags: [Admin gamification adjustments]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminPointTransactionPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/admin/users/{userId}/game/adjustments:
+    parameters:
+      - { $ref: '#/components/parameters/UserId' }
+    get:
+      tags: [Admin gamification adjustments]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminAdjustmentPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/admin/users/{userId}/game/points-adjustments:
+    parameters:
+      - { $ref: '#/components/parameters/UserId' }
+    post:
+      tags: [Admin gamification adjustments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdjustPointsRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AdminPointsAdjustment' }
+        '201': { $ref: '#/components/responses/AdminPointsAdjustment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/admin/users/{userId}/game/streak-adjustments/preview:
+    parameters:
+      - { $ref: '#/components/parameters/UserId' }
+    post:
+      tags: [Admin gamification adjustments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PreviewStreakRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AdminStreakAdjustment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/admin/users/{userId}/game/streak-adjustments:
+    parameters:
+      - { $ref: '#/components/parameters/UserId' }
+    post:
+      tags: [Admin gamification adjustments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdjustStreakRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/AdminStreakAdjustment' }
+        '201': { $ref: '#/components/responses/AdminStreakAdjustment' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -284,6 +563,11 @@ components:
   parameters:
     Id:
       name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserId:
+      name: userId
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -321,15 +605,45 @@ components:
     AdminBadge:
       description: Badge administration result.
       content: { application/json: { schema: { $ref: '#/components/schemas/AdminBadgeEnvelope' } } }
-    AdminBadgeList:
-      description: Badge administration list.
-      content: { application/json: { schema: { $ref: '#/components/schemas/AdminBadgeListEnvelope' } } }
+    AdminBadgePage:
+      description: Badge administration page.
+      content: { application/json: { schema: { $ref: '#/components/schemas/AdminBadgePageEnvelope' } } }
     AdminChallenge:
       description: Challenge administration result.
       content: { application/json: { schema: { $ref: '#/components/schemas/AdminChallengeEnvelope' } } }
-    AdminChallengeList:
-      description: Challenge administration list.
-      content: { application/json: { schema: { $ref: '#/components/schemas/AdminChallengeListEnvelope' } } }
+    AdminChallengePage:
+      description: Challenge administration page.
+      content: { application/json: { schema: { $ref: '#/components/schemas/AdminChallengePageEnvelope' } } }
+    AdminGameOverview:
+      description: Gamification overview statistics.
+      content: { application/json: { schema: { $ref: '#/components/schemas/GenericObjectEnvelope' } } }
+    AdminBadgeStats:
+      description: Badge statistics.
+      content: { application/json: { schema: { $ref: '#/components/schemas/GenericObjectEnvelope' } } }
+    AdminBadgeRecipientPage:
+      description: Badge recipient page.
+      content: { application/json: { schema: { $ref: '#/components/schemas/GenericPageEnvelope' } } }
+    AdminChallengeStats:
+      description: Challenge statistics.
+      content: { application/json: { schema: { $ref: '#/components/schemas/GenericObjectEnvelope' } } }
+    AdminChallengeParticipantPage:
+      description: Challenge participant page.
+      content: { application/json: { schema: { $ref: '#/components/schemas/GenericPageEnvelope' } } }
+    AdminUserGameState:
+      description: User gamification state for admin.
+      content: { application/json: { schema: { $ref: '#/components/schemas/GenericObjectEnvelope' } } }
+    AdminPointTransactionPage:
+      description: Point transaction page.
+      content: { application/json: { schema: { $ref: '#/components/schemas/GenericPageEnvelope' } } }
+    AdminAdjustmentPage:
+      description: Adjustment history page.
+      content: { application/json: { schema: { $ref: '#/components/schemas/GenericPageEnvelope' } } }
+    AdminPointsAdjustment:
+      description: Points adjustment result.
+      content: { application/json: { schema: { $ref: '#/components/schemas/GenericObjectEnvelope' } } }
+    AdminStreakAdjustment:
+      description: Streak adjustment or preview result.
+      content: { application/json: { schema: { $ref: '#/components/schemas/GenericObjectEnvelope' } } }
     BadRequest:
       description: Invalid request.
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
@@ -487,60 +801,153 @@ components:
             to: { type: string, format: date-time }
         me: { $ref: '#/components/schemas/LeaderboardEntry' }
         entries: { type: array, items: { $ref: '#/components/schemas/LeaderboardEntry' } }
+    BadgeRuleType:
+      type: string
+      enum: [STREAK_DAYS, FIRST_LOG, FRIENDS_COUNT, CHALLENGES_COMPLETED, WEIGHT_GOAL_REACHED, CHALLENGE]
+    ChallengeMetric:
+      type: string
+      enum: [WATER_GOAL_DAYS, CALORIE_GOAL_DAYS, LOG_DAYS, STEPS_TOTAL]
     AdminBadge:
       type: object
-      required: [id, code, name, description, ruleType, points, active, sortOrder]
+      required: [id, code, name, description, ruleType, points, active, sortOrder, ruleSupported, locked, version]
       properties:
         id: { type: string, format: uuid }
         code: { type: string, maxLength: 50 }
         name: { type: string, maxLength: 100 }
         description: { type: string, maxLength: 500 }
         iconKey: { type: [string, 'null'], maxLength: 200 }
-        ruleType: { type: string, enum: [STREAK_DAYS, FIRST_LOG, FRIENDS_COUNT, CHALLENGES_COMPLETED, WEIGHT_GOAL_REACHED, CHALLENGE] }
+        ruleType: { $ref: '#/components/schemas/BadgeRuleType' }
         threshold: { type: [integer, 'null'] }
         points: { type: integer, minimum: 0 }
         active: { type: boolean }
         sortOrder: { type: integer, minimum: 0 }
-    BadgeRequest:
+        ruleSupported: { type: boolean }
+        locked: { type: boolean }
+        earnedCount: { type: [integer, 'null'], format: int64 }
+        linkedChallengeCount: { type: [integer, 'null'], format: int64 }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateBadgeRequest:
       type: object
-      required: [code, name, description, ruleType, points, active, sortOrder]
+      required: [code, name, description, ruleType, points, active]
       properties:
         code: { type: string, maxLength: 50 }
         name: { type: string, maxLength: 100 }
         description: { type: string, maxLength: 500 }
         iconKey: { type: [string, 'null'], maxLength: 200 }
-        ruleType: { type: string, enum: [STREAK_DAYS, FIRST_LOG, FRIENDS_COUNT, CHALLENGES_COMPLETED, WEIGHT_GOAL_REACHED, CHALLENGE] }
+        ruleType: { $ref: '#/components/schemas/BadgeRuleType' }
         threshold: { type: [integer, 'null'] }
-        points: { type: integer, minimum: 0 }
+        points: { type: integer, minimum: 0, maximum: 10000 }
         active: { type: boolean }
-        sortOrder: { type: integer, minimum: 0 }
+        sortOrder: { type: [integer, 'null'], minimum: 0, maximum: 9999 }
+    UpdateBadgeRequest:
+      type: object
+      required: [version, name, description, ruleType, points, active, sortOrder]
+      properties:
+        version: { type: integer }
+        name: { type: string, maxLength: 100 }
+        description: { type: string, maxLength: 500 }
+        iconKey: { type: [string, 'null'], maxLength: 200 }
+        ruleType: { $ref: '#/components/schemas/BadgeRuleType' }
+        threshold: { type: [integer, 'null'] }
+        points: { type: integer, minimum: 0, maximum: 10000 }
+        active: { type: boolean }
+        sortOrder: { type: integer, minimum: 0, maximum: 9999 }
+        reason: { type: [string, 'null'], maxLength: 500 }
     AdminChallenge:
       type: object
-      required: [id, title, description, metric, target, startDate, endDate, pointsReward, active]
+      required: [id, title, description, metric, target, targetValue, startDate, endDate, pointsReward, active, state, locked, version]
       properties:
         id: { type: string, format: uuid }
         title: { type: string, maxLength: 150 }
         description: { type: string, maxLength: 1000 }
-        metric: { type: string, enum: [WATER_GOAL_DAYS, CALORIE_GOAL_DAYS, LOG_DAYS, STEPS_TOTAL] }
+        metric: { $ref: '#/components/schemas/ChallengeMetric' }
         target: { type: integer, minimum: 1 }
-        startDate: { type: string, format: date }
-        endDate: { type: string, format: date }
-        pointsReward: { type: integer, minimum: 0 }
-        badgeId: { type: [string, 'null'], format: uuid }
-        active: { type: boolean }
-    ChallengeRequest:
-      type: object
-      required: [title, description, metric, targetValue, startDate, endDate, pointsReward, active]
-      properties:
-        title: { type: string, maxLength: 150 }
-        description: { type: string, maxLength: 1000 }
-        metric: { type: string, enum: [WATER_GOAL_DAYS, CALORIE_GOAL_DAYS, LOG_DAYS, STEPS_TOTAL] }
         targetValue: { type: integer, minimum: 1 }
         startDate: { type: string, format: date }
         endDate: { type: string, format: date }
         pointsReward: { type: integer, minimum: 0 }
         badgeId: { type: [string, 'null'], format: uuid }
         active: { type: boolean }
+        state: { type: string, enum: [UPCOMING, ONGOING, ENDED] }
+        locked: { type: boolean }
+        participantCount: { type: [integer, 'null'], format: int64 }
+        completedCount: { type: [integer, 'null'], format: int64 }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateChallengeRequest:
+      type: object
+      required: [title, description, metric, targetValue, startDate, endDate, pointsReward, active]
+      properties:
+        title: { type: string, maxLength: 150 }
+        description: { type: string, maxLength: 1000 }
+        metric: { $ref: '#/components/schemas/ChallengeMetric' }
+        targetValue: { type: integer, minimum: 1 }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        pointsReward: { type: integer, minimum: 0, maximum: 10000 }
+        badgeId: { type: [string, 'null'], format: uuid }
+        active: { type: boolean }
+    UpdateChallengeRequest:
+      type: object
+      required: [version, title, description, metric, targetValue, startDate, endDate, pointsReward, active]
+      properties:
+        version: { type: integer }
+        title: { type: string, maxLength: 150 }
+        description: { type: string, maxLength: 1000 }
+        metric: { $ref: '#/components/schemas/ChallengeMetric' }
+        targetValue: { type: integer, minimum: 1 }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        pointsReward: { type: integer, minimum: 0, maximum: 10000 }
+        badgeId: { type: [string, 'null'], format: uuid }
+        active: { type: boolean }
+        reason: { type: [string, 'null'], maxLength: 500 }
+    AdminVersionedReasonRequest:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer }
+        reason: { type: [string, 'null'], maxLength: 500 }
+    AdjustPointsRequest:
+      type: object
+      required: [clientRequestId, delta, reason]
+      properties:
+        clientRequestId: { type: string, format: uuid }
+        delta: { type: integer }
+        reason: { type: string, minLength: 5, maxLength: 500 }
+    PreviewStreakRequest:
+      type: object
+      required: [op, from, to]
+      properties:
+        op: { type: string, enum: [GRANT_DAYS, REVOKE_DAYS, CLEAR_OVERRIDES] }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        resetLongest: { type: boolean, default: false }
+    AdjustStreakRequest:
+      type: object
+      required: [clientRequestId, op, from, to, reason]
+      properties:
+        clientRequestId: { type: string, format: uuid }
+        op: { type: string, enum: [GRANT_DAYS, REVOKE_DAYS, CLEAR_OVERRIDES] }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        resetLongest: { type: boolean, default: false }
+        reason: { type: string, minLength: 5, maxLength: 500 }
+    PageEnvelopeData:
+      type: object
+      properties:
+        items: { type: array, items: {} }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    GenericObjectEnvelope:
+      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { type: object } } }]
+    GenericPageEnvelope:
+      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/PageEnvelopeData' } } }]
     SendFriendRequest:
       oneOf:
         - type: object
@@ -580,12 +987,12 @@ components:
       allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/Leaderboard' } } }]
     AdminBadgeEnvelope:
       allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminBadge' } } }]
-    AdminBadgeListEnvelope:
-      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/AdminBadge' } } } }]
+    AdminBadgePageEnvelope:
+      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/PageEnvelopeData' } } }]
     AdminChallengeEnvelope:
       allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminChallenge' } } }]
-    AdminChallengeListEnvelope:
-      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/AdminChallenge' } } } }]
+    AdminChallengePageEnvelope:
+      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/PageEnvelopeData' } } }]
 x-websocket:
   endpoint: /ws
   protocol: STOMP 1.2 over WebSocket

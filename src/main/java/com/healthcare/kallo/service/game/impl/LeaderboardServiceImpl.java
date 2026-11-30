@@ -136,7 +136,7 @@ public class LeaderboardServiceImpl implements LeaderboardService {
     if (metric == LeaderboardMetric.POINTS) {
       return points.sumPoints(List.copyOf(ids), period.from(), period.to()).stream()
           .collect(Collectors.toMap(PointTransactionRepository.PointSum::getUserId,
-              value -> value.getPoints() == null ? 0L : value.getPoints()));
+              value -> value.getPoints() == null ? 0L : Math.max(0L, value.getPoints())));
     }
     if (metric == LeaderboardMetric.STEPS) {
       LocalDate from = period.from().atZone(properties.leaderboard().zone()).toLocalDate();

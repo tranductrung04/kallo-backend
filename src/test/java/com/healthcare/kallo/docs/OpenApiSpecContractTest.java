@@ -5,6 +5,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.healthcare.kallo.controller.food.BarcodeController;
 import com.healthcare.kallo.controller.food.FoodController;
 import com.healthcare.kallo.controller.food.IngredientController;
+import com.healthcare.kallo.controller.game.AdminBadgeController;
+import com.healthcare.kallo.controller.game.AdminChallengeController;
+import com.healthcare.kallo.controller.game.AdminGameAdjustmentController;
+import com.healthcare.kallo.controller.game.AdminGameStatsController;
+import com.healthcare.kallo.controller.game.BadgeController;
+import com.healthcare.kallo.controller.game.ChallengeController;
+import com.healthcare.kallo.controller.game.FriendController;
+import com.healthcare.kallo.controller.game.GameSettingsController;
+import com.healthcare.kallo.controller.game.LeaderboardController;
+import com.healthcare.kallo.controller.game.StreakController;
+import com.healthcare.kallo.controller.game.UserSearchController;
 import com.healthcare.kallo.controller.nutri.DailySummaryController;
 import com.healthcare.kallo.controller.nutri.FoodLogController;
 import com.healthcare.kallo.controller.nutri.WaterLogController;
@@ -32,7 +43,7 @@ class OpenApiSpecContractTest {
 
   @Test
   void nutriPlanFoodAndProfileSpecsAreValidYamlWithZeroBrokenRefs() throws Exception {
-    for (String filename : List.of("nutri.yaml", "plan.yaml", "food.yaml", "profile.yaml")) {
+    for (String filename : List.of("nutri.yaml", "plan.yaml", "food.yaml", "profile.yaml", "game.yaml")) {
       Map<String, Object> root = loadSpec(filename);
       assertThat(root.get("openapi")).as(filename).isEqualTo("3.1.0");
       assertThat(root).containsKeys("info", "paths", "components");
@@ -74,6 +85,22 @@ class OpenApiSpecContractTest {
             ProfileController.class, AllergyController.class, ChronicConditionController.class);
     Set<String> profileSpec = extractSpecEndpoints(loadSpec("profile.yaml"));
     assertThat(profileSpec).containsExactlyInAnyOrderElementsOf(profileActual);
+
+    Set<String> gameActual =
+        extractEndpoints(
+            GameSettingsController.class,
+            UserSearchController.class,
+            FriendController.class,
+            StreakController.class,
+            BadgeController.class,
+            ChallengeController.class,
+            LeaderboardController.class,
+            AdminBadgeController.class,
+            AdminChallengeController.class,
+            AdminGameStatsController.class,
+            AdminGameAdjustmentController.class);
+    Set<String> gameSpec = extractSpecEndpoints(loadSpec("game.yaml"));
+    assertThat(gameSpec).containsExactlyInAnyOrderElementsOf(gameActual);
   }
 
   @SuppressWarnings("unchecked")
