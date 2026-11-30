@@ -11,6 +11,7 @@ public record AdminAuditLogResponse(
     AdminAction action,
     String targetType,
     UUID targetId,
+    String targetKey,
     String reason,
     Map<String, Object> metadata,
     String ipAddress,

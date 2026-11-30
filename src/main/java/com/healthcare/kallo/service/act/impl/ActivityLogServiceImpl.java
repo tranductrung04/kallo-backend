@@ -108,7 +108,12 @@ public class ActivityLogServiceImpl implements ActivityLogService {
     if (request.clientUpdatedAt() != null && request.clientUpdatedAt().isBefore(activity.getUpdatedAt()))
       return response(userId, activity).withoutRoute();
     validateTime(request.startedAt());
-    ActivityType type = activeType(request.activityType());
+    String normalizedRequested = ActivityCodeAliases.normalizeCode(request.activityType());
+    ActivityType type =
+        activity.getActivityType() != null
+                && activity.getActivityType().getCode().equals(normalizedRequested)
+            ? activity.getActivityType()
+            : activeType(request.activityType());
     validateDistance(type, request.distanceKm());
     String source = activity.getSource().name();
     String routePolyline = request.routePolyline() == null
@@ -203,40 +208,9 @@ public class ActivityLogServiceImpl implements ActivityLogService {
   }
 
   private ActivityType activeType(String code) {
-    String normalized = normalizeCode(code);
+    String normalized = ActivityCodeAliases.normalizeCode(code);
     return types.findByCodeAndActiveTrue(normalized)
         .orElseThrow(() -> new BusinessException(ErrorCode.ACTIVITY_TYPE_UNKNOWN));
-  }
-
-  private String normalizeCode(String code) {
-    return switch (code.toLowerCase(Locale.ROOT)) {
-      case "walking" -> "WALK_BRISK";
-      case "running" -> "RUN_8KMH";
-      case "cycling" -> "CYCLING_MODERATE";
-      case "swimming" -> "SWIM_GENERAL";
-      case "gym" -> "WEIGHT_TRAINING";
-      case "yoga" -> "YOGA_HATHA";
-      case "badminton" -> "BADMINTON";
-      case "pickleball" -> "PICKLEBALL";
-      case "football" -> "SOCCER";
-      case "jump_rope" -> "JUMP_ROPE";
-      case "other" -> "GENERAL_WORKOUT";
-      case "d_walking" -> "WALK_BRISK";
-      case "d_cycling" -> "CYCLING_MODERATE";
-      case "d_hiking" -> "HIKING";
-      case "b_soccer" -> "SOCCER";
-      case "b_basketball" -> "BASKETBALL";
-      case "b_table_tennis" -> "TABLE_TENNIS";
-      case "b_swimming" -> "SWIM_GENERAL";
-      case "c_badminton" -> "BADMINTON";
-      case "c_running" -> "RUNNING_FAST";
-      case "c_jogging" -> "JOGGING";
-      case "n_jump_rope" -> "JUMP_ROPE";
-      case "p_pickleball" -> "PICKLEBALL";
-      case "t_weight_training" -> "WEIGHT_TRAINING";
-      case "y_yoga" -> "YOGA_HATHA";
-      default -> code.replaceFirst("^[a-zA-Z]_", "").toUpperCase(Locale.ROOT);
-    };
   }
 
   private String source(String source) {

@@ -1,8 +1,8 @@
 package com.healthcare.kallo.service.plan.engine;
 
+import com.healthcare.kallo.service.profile.ChronicConditionRules;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.StringJoiner;
 import org.springframework.stereotype.Component;
@@ -73,16 +73,17 @@ public class VectorSimilarityEngine {
       effective[IDX_SWEET] *= 0.0;
       effective[IDX_FRIED_FATTY] *= 0.3;
     }
-    if (containsCode(conditionCodes, "HYPERTENSION")) {
+    if (ChronicConditionRules.containsCode(conditionCodes, ChronicConditionRules.HYPERTENSION)) {
       effective[IDX_FRIED_FATTY] *= 0.3;
       effective[IDX_SOUP_BASED] *= 0.6;
     }
-    if (containsCode(conditionCodes, "GOUT")) {
+    if (ChronicConditionRules.containsCode(conditionCodes, ChronicConditionRules.GOUT)) {
       effective[IDX_SEAFOOD] *= 0.1;
       effective[IDX_BEEF] *= 0.3;
       effective[IDX_PORK] *= 0.4;
     }
-    if (containsCode(conditionCodes, "CHRONIC_KIDNEY_DISEASE")) {
+    if (ChronicConditionRules.containsCode(
+        conditionCodes, ChronicConditionRules.CHRONIC_KIDNEY_DISEASE)) {
       effective[IDX_HIGH_PROTEIN] *= 0.2;
       effective[IDX_FRIED_FATTY] *= 0.4;
       effective[IDX_SOUP_BASED] *= 0.5;
@@ -125,9 +126,7 @@ public class VectorSimilarityEngine {
   }
 
   public boolean hasDiabetes(Set<String> conditionCodes) {
-    return containsCode(conditionCodes, "DIABETES")
-        || containsCode(conditionCodes, "DIABETES_T1")
-        || containsCode(conditionCodes, "DIABETES_T2");
+    return ChronicConditionRules.isDiabetes(conditionCodes);
   }
 
   public String buildMedicalWarning(Set<String> conditionCodes) {
@@ -139,15 +138,16 @@ public class VectorSimilarityEngine {
       notes.add(
           "Hồ sơ có tiểu đường (DIABETES): đã loại món > 10g đường/khẩu phần và giới hạn tổng đường <= 25g/ngày theo rule ứng dụng.");
     }
-    if (containsCode(conditionCodes, "HYPERTENSION")) {
+    if (ChronicConditionRules.containsCode(conditionCodes, ChronicConditionRules.HYPERTENSION)) {
       notes.add(
           "Hồ sơ có tăng huyết áp (HYPERTENSION): CSDL chưa có dữ liệu Sodium định lượng, đã giảm ưu tiên món chiên rán/nhiều nước dùng.");
     }
-    if (containsCode(conditionCodes, "GOUT")) {
+    if (ChronicConditionRules.containsCode(conditionCodes, ChronicConditionRules.GOUT)) {
       notes.add(
           "Hồ sơ có bệnh Gút (GOUT): CSDL chưa có dữ liệu Purine định lượng, đã giảm ưu tiên hải sản và thịt đỏ.");
     }
-    if (containsCode(conditionCodes, "CHRONIC_KIDNEY_DISEASE")) {
+    if (ChronicConditionRules.containsCode(
+        conditionCodes, ChronicConditionRules.CHRONIC_KIDNEY_DISEASE)) {
       notes.add(
           "Hồ sơ có bệnh thận mạn (CHRONIC_KIDNEY_DISEASE): CSDL chưa có Potassium/Phosphorus/Sodium định lượng, đã giảm ưu tiên món quá giàu đạm/chiên rán.");
     }
@@ -156,18 +156,6 @@ public class VectorSimilarityEngine {
       return null;
     }
     return combined + " Kết quả chỉ mang tính hỗ trợ, không thay thế tư vấn bác sĩ.";
-  }
-
-  private static boolean containsCode(Set<String> codes, String target) {
-    if (codes == null) {
-      return false;
-    }
-    for (String code : codes) {
-      if (code != null && code.trim().toUpperCase(Locale.ROOT).equals(target)) {
-        return true;
-      }
-    }
-    return false;
   }
 
   private static double[] normalize(List<Double> raw, double defaultValue) {

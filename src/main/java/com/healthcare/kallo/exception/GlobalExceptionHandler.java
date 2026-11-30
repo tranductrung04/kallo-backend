@@ -212,6 +212,27 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                   ErrorCode.SUBMISSION_ALREADY_PENDING.name(),
                   ErrorCode.SUBMISSION_ALREADY_PENDING.message()));
     }
+    if (message.contains("uq_activity_types_name_vi")
+        || message.contains("uq_chronic_conditions_name")) {
+      return ResponseEntity.status(ErrorCode.CATALOG_NAME_EXISTS.status())
+          .body(
+              ApiResponse.error(
+                  ErrorCode.CATALOG_NAME_EXISTS.name(), ErrorCode.CATALOG_NAME_EXISTS.message()));
+    }
+    if (message.contains("activity_types_pkey")) {
+      return ResponseEntity.status(ErrorCode.ACTIVITY_TYPE_CODE_EXISTS.status())
+          .body(
+              ApiResponse.error(
+                  ErrorCode.ACTIVITY_TYPE_CODE_EXISTS.name(),
+                  ErrorCode.ACTIVITY_TYPE_CODE_EXISTS.message()));
+    }
+    if (message.contains("chronic_conditions_code_key")) {
+      return ResponseEntity.status(ErrorCode.CHRONIC_CONDITION_CODE_EXISTS.status())
+          .body(
+              ApiResponse.error(
+                  ErrorCode.CHRONIC_CONDITION_CODE_EXISTS.name(),
+                  ErrorCode.CHRONIC_CONDITION_CODE_EXISTS.message()));
+    }
 
     return ResponseEntity.internalServerError()
         .body(

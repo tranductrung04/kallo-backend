@@ -110,4 +110,52 @@ class ChronicConditionServiceImplTest {
     verify(userConditionRepository).deleteAllByUserId(userId);
     verify(userConditionRepository).saveAllAndFlush(any());
   }
+
+  @Test
+  @DisplayName("C2: chặn thêm mới bệnh đã tắt nhưng cho giữ bệnh đã tắt đang có, và chặn conditionId trùng")
+  void updateUserChronicConditions_inactiveAndDuplicateHandling() {
+    UserHealthProfile profile = new UserHealthProfile();
+    profile.setUserId(userId);
+    when(profileRepository.findById(userId)).thenReturn(Optional.of(profile));
+
+    UUID inactiveId = UUID.randomUUID();
+    ChronicCondition inactive = new ChronicCondition();
+    inactive.setId(inactiveId);
+    inactive.setCode("OLD_DISEASE");
+    inactive.setName("Bệnh cũ đã ẩn");
+    inactive.setActive(false);
+
+    // Duplicate conditionId -> VALIDATION_ERROR
+    UpdateUserChronicConditionsRequest dupReq =
+        new UpdateUserChronicConditionsRequest(
+            List.of(
+                new UserChronicConditionItemRequest(inactiveId, LocalDate.now(), "1"),
+                new UserChronicConditionItemRequest(inactiveId, LocalDate.now(), "2")));
+    assertThatThrownBy(() -> conditionService.updateUserChronicConditions(userId, dupReq))
+        .isInstanceOf(BusinessException.class)
+        .extracting(e -> ((BusinessException) e).getErrorCode())
+        .isEqualTo(ErrorCode.VALIDATION_ERROR);
+
+    // Adding NEW inactive condition -> INVALID_CONDITION
+    when(conditionRepository.findAllByIdIn(Set.of(inactiveId))).thenReturn(List.of(inactive));
+    when(userConditionRepository.findAllByUserIdWithCondition(userId)).thenReturn(List.of());
+    UpdateUserChronicConditionsRequest newInactiveReq =
+        new UpdateUserChronicConditionsRequest(
+            List.of(new UserChronicConditionItemRequest(inactiveId, LocalDate.now(), "New")));
+    assertThatThrownBy(() -> conditionService.updateUserChronicConditions(userId, newInactiveReq))
+        .isInstanceOf(BusinessException.class)
+        .extracting(e -> ((BusinessException) e).getErrorCode())
+        .isEqualTo(ErrorCode.INVALID_CONDITION);
+
+    // Keeping EXISTING inactive condition -> succeeds
+    UserChronicCondition existing = new UserChronicCondition();
+    existing.setId(new UserChronicConditionId(userId, inactiveId));
+    existing.setCondition(inactive);
+    when(userConditionRepository.findAllByUserIdWithCondition(userId)).thenReturn(List.of(existing));
+
+    List<UserChronicConditionResponseDto> kept =
+        conditionService.updateUserChronicConditions(userId, newInactiveReq);
+    assertThat(kept).hasSize(1);
+    assertThat(kept.getFirst().code()).isEqualTo("OLD_DISEASE");
+  }
 }

@@ -103,6 +103,14 @@ public enum ErrorCode {
   AI_CLASS_NOT_FOUND(HttpStatus.NOT_FOUND, "AI food class not found"),
   CSV_INVALID(HttpStatus.BAD_REQUEST, "CSV file contains validation errors"),
   BARCODE_LOOKUP_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Barcode lookup service is temporarily unavailable"),
+  ACTIVITY_TYPE_NOT_FOUND(HttpStatus.NOT_FOUND, "Activity type not found"),
+  CHRONIC_CONDITION_NOT_FOUND(HttpStatus.NOT_FOUND, "Chronic condition not found"),
+  ACTIVITY_TYPE_CODE_EXISTS(HttpStatus.CONFLICT, "Activity type code already exists"),
+  CHRONIC_CONDITION_CODE_EXISTS(HttpStatus.CONFLICT, "Chronic condition code already exists"),
+  CATALOG_NAME_EXISTS(HttpStatus.CONFLICT, "Catalog item with this name already exists"),
+  ACTIVITY_TYPE_PROTECTED(HttpStatus.CONFLICT, "Protected core activity type cannot be deactivated"),
+  CATEGORY_CHANGE_NOT_ALLOWED(HttpStatus.CONFLICT, "Cannot change category to or from WALKING/RUNNING"),
+  MET_CHANGE_NEEDS_CONFIRMATION(HttpStatus.UNPROCESSABLE_ENTITY, "MET change exceeds 30% and requires explicit confirmation"),
   INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
 
   private final HttpStatus status;

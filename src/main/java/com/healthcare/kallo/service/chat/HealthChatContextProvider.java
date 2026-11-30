@@ -285,7 +285,7 @@ public class HealthChatContextProvider implements ChatContextProvider {
     if (rows == null || rows.isEmpty()) return List.of();
     return rows.stream()
         .map(UserChronicCondition::getCondition)
-        .filter(condition -> condition != null && condition.isActive())
+        .filter(Objects::nonNull)
         .map(condition -> new ChatContextData.ConditionInfo(condition.getCode(), condition.getName()))
         .toList();
   }
