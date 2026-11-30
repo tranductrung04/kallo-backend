@@ -22,6 +22,7 @@ import com.healthcare.kallo.repository.auth.UserRepository;
 import com.healthcare.kallo.security.auth.ActiveAdminAuthorizationManager;
 import com.healthcare.kallo.security.auth.CustomAccessDeniedHandler;
 import com.healthcare.kallo.security.auth.CustomAuthenticationEntryPoint;
+import com.healthcare.kallo.security.auth.RevokedTokenValidator;
 import com.healthcare.kallo.service.admin.AdminAuditService;
 import com.healthcare.kallo.service.admin.AdminUserCommandService;
 import com.healthcare.kallo.service.admin.AdminUserQueryService;
@@ -62,6 +63,7 @@ class AdminUserControllerTest {
   @MockitoBean private AdminUserCommandService commandService;
   @MockitoBean private AdminAuditService auditService;
   @MockitoBean private UserRepository userRepository;
+  @MockitoBean private RevokedTokenValidator revokedTokenValidator;
 
   private UUID adminId;
 

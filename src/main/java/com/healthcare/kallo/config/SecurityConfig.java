@@ -9,7 +9,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import javax.crypto.spec.SecretKeySpec;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -72,19 +71,15 @@ public class SecurityConfig {
 
   @Bean
   @Primary
-  JwtDecoder jwtDecoder(
-      JwtProperties p, ObjectProvider<RevokedTokenValidator> revokedTokenValidatorProvider) {
+  JwtDecoder jwtDecoder(JwtProperties p, RevokedTokenValidator revokedTokenValidator) {
     NimbusJwtDecoder decoder =
         NimbusJwtDecoder.withSecretKey(
                 new SecretKeySpec(p.secret().getBytes(StandardCharsets.UTF_8), "HmacSHA256"))
             .macAlgorithm(org.springframework.security.oauth2.jose.jws.MacAlgorithm.HS256)
             .build();
-    RevokedTokenValidator revokedTokenValidator = revokedTokenValidatorProvider.getIfAvailable();
-    if (revokedTokenValidator != null) {
-      decoder.setJwtValidator(
-          new DelegatingOAuth2TokenValidator<>(
-              JwtValidators.createDefault(), revokedTokenValidator));
-    }
+    decoder.setJwtValidator(
+        new DelegatingOAuth2TokenValidator<>(
+            JwtValidators.createDefault(), revokedTokenValidator));
     return decoder;
   }
 
@@ -113,26 +108,28 @@ public class SecurityConfig {
     return false;
   }
 
-  @Bean
-  CorsConfigurationSource corsConfigurationSource(
-      @Value("${app.cors.allowed-origins:*}") String allowedOrigins) {
-    CorsConfiguration configuration = new CorsConfiguration();
-    List<String> originPatterns =
-        Arrays.stream(allowedOrigins.split(","))
-            .map(String::trim)
-            .filter(s -> !s.isEmpty())
-            .toList();
-    configuration.setAllowedOriginPatterns(originPatterns);
-    configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"));
-    configuration.setAllowedHeaders(List.of("*"));
-    configuration.setExposedHeaders(List.of("Authorization", "Content-Type", "Retry-After", "X-Total-Count"));
-    configuration.setAllowCredentials(true);
-    configuration.setMaxAge(3600L);
+@Bean
+CorsConfigurationSource corsConfigurationSource(
+    @Value("${app.cors.allowed-origins:}") String allowedOrigins) {
+  CorsConfiguration configuration = new CorsConfiguration();
+  List<String> originPatterns =
+      Arrays.stream(allowedOrigins.split(","))
+          .map(String::trim)
+          .map(s -> s.endsWith("/") ? s.substring(0, s.length() - 1) : s)
+          .filter(s -> !s.isEmpty())
+          .toList();
+  configuration.setAllowedOriginPatterns(originPatterns);
+  configuration.setAllowedMethods(
+      List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"));
+  configuration.setAllowedHeaders(List.of("*"));
+  configuration.setExposedHeaders(List.of("Content-Type", "Retry-After", "X-Total-Count"));
+  configuration.setAllowCredentials(false);
+  configuration.setMaxAge(3600L);
 
-    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-    source.registerCorsConfiguration("/**", configuration);
-    return source;
-  }
+  UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+  source.registerCorsConfiguration("/**", configuration);
+  return source;
+}
 
   @Bean
   SecurityFilterChain filterChain(
@@ -141,18 +138,14 @@ public class SecurityConfig {
       CustomAccessDeniedHandler denied,
       BearerTokenResolver resolver,
       CorsConfigurationSource corsConfigurationSource,
-      ObjectProvider<ActiveAdminAuthorizationManager> activeAdminManagerProvider)
+      ActiveAdminAuthorizationManager activeAdminManager)
       throws Exception {
-    ActiveAdminAuthorizationManager activeAdminManager = activeAdminManagerProvider.getIfAvailable();
     AuthorizationManager<org.springframework.security.web.access.intercept.RequestAuthorizationContext>
         adminAccessManager =
-            activeAdminManager != null
-                ? AuthorizationManagers.allOf(
-                    AuthorityAuthorizationManager.hasRole("ADMIN"),
-                    emailVerifiedManager(),
-                    activeAdminManager)
-                : AuthorizationManagers.allOf(
-                    AuthorityAuthorizationManager.hasRole("ADMIN"), emailVerifiedManager());
+            AuthorizationManagers.allOf(
+                AuthorityAuthorizationManager.hasRole("ADMIN"),
+                emailVerifiedManager(),
+                activeAdminManager);
 
     return http.cors(c -> c.configurationSource(corsConfigurationSource))
         .csrf(c -> c.disable())

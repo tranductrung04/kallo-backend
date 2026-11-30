@@ -135,7 +135,7 @@ paths:
     delete:
       tags: [Admin Users]
       operationId: revokeAdminUserSession
-      summary: Thu hồi 1 phiên đăng nhập của người dùng
+      summary: Thu hồi 1 phiên đăng nhập (refresh token, access token qua claim sid và WebSocket thuộc phiên đó)
       parameters:
         - name: id
           in: path

@@ -10,8 +10,10 @@ import com.healthcare.kallo.config.JwtProperties;
 import com.healthcare.kallo.config.RateLimitTestConfig;
 import com.healthcare.kallo.config.SecurityConfig;
 import com.healthcare.kallo.controller.sys.DeviceController;
+import com.healthcare.kallo.security.auth.ActiveAdminAuthorizationManager;
 import com.healthcare.kallo.security.auth.CustomAccessDeniedHandler;
 import com.healthcare.kallo.security.auth.CustomAuthenticationEntryPoint;
+import com.healthcare.kallo.security.auth.RevokedTokenValidator;
 import com.healthcare.kallo.service.sys.DeviceService;
 import com.healthcare.kallo.service.sys.PushDispatcher;
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,8 @@ class DeviceControllerSecurityTest {
   @MockitoBean private PushDispatcher pushes;
   @MockitoBean private CustomAuthenticationEntryPoint entryPoint;
   @MockitoBean private CustomAccessDeniedHandler deniedHandler;
+  @MockitoBean private RevokedTokenValidator revokedTokenValidator;
+  @MockitoBean private ActiveAdminAuthorizationManager activeAdminAuthorizationManager;
 
   @BeforeEach
   void configureSecurityHandlers() throws Exception {

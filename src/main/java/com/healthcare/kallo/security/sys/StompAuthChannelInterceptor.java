@@ -82,8 +82,21 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     }
     Principal principal = () -> userId.toString();
     accessor.setUser(principal);
-    if (!sessions.registerWithEviction(userId, accessor.getSessionId(), jwt.getExpiresAt(), properties.maxSessionsPerUser())) {
+    UUID familyId = parseFamilyId(jwt.getClaimAsString("sid"));
+    if (!sessions.registerWithEviction(
+        userId, accessor.getSessionId(), familyId, jwt.getExpiresAt(), properties.maxSessionsPerUser())) {
       throw new IllegalArgumentException("Maximum WebSocket sessions exceeded");
+    }
+  }
+
+  private UUID parseFamilyId(String sid) {
+    if (sid == null || sid.isBlank()) {
+      return null;
+    }
+    try {
+      return UUID.fromString(sid);
+    } catch (IllegalArgumentException e) {
+      return null;
     }
   }
 

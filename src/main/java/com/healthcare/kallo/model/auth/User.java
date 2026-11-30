@@ -54,6 +54,9 @@ public class User {
   @Column(nullable = false)
   private String timezone = "Asia/Ho_Chi_Minh";
 
+  @Column(name = "tokens_valid_after")
+  private Instant tokensValidAfter;
+
   @CreatedDate
   @Column(nullable = false, updatable = false)
   private Instant createdAt;
