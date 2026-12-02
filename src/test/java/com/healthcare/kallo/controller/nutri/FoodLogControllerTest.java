@@ -22,6 +22,7 @@ import com.healthcare.kallo.dto.response.nutri.CopyMealResponse;
 import com.healthcare.kallo.dto.response.nutri.DailyFoodLogsResponse;
 import com.healthcare.kallo.dto.response.nutri.FoodLogResponse;
 import com.healthcare.kallo.dto.response.nutri.FoodRecognitionResponse;
+import com.healthcare.kallo.dto.response.nutri.VoiceFoodParseResponse;
 import com.healthcare.kallo.model.food.enums.FoodCategory;
 import com.healthcare.kallo.model.food.enums.FoodSource;
 import com.healthcare.kallo.model.food.enums.MealType;
@@ -29,6 +30,7 @@ import com.healthcare.kallo.model.nutri.enums.LogSource;
 import com.healthcare.kallo.service.nutri.FoodLogService;
 import com.healthcare.kallo.service.nutri.FoodRecognitionService;
 import com.healthcare.kallo.service.nutri.NutriRateLimiter;
+import com.healthcare.kallo.service.nutri.VoiceFoodParseService;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -57,6 +59,7 @@ class FoodLogControllerTest {
 
   @MockitoBean private FoodLogService foodLogService;
   @MockitoBean private FoodRecognitionService foodRecognitionService;
+  @MockitoBean private VoiceFoodParseService voiceFoodParseService;
   @MockitoBean private NutriRateLimiter nutriRateLimiter;
 
   private final UUID userId = UUID.randomUUID();
@@ -246,6 +249,78 @@ class FoodLogControllerTest {
 
     mockMvc
         .perform(multipart("/api/food-logs/recognize").file(photo).with(auth()))
+        .andExpect(status().isTooManyRequests())
+        .andExpect(jsonPath("$.error.code").value("TOO_MANY_REQUESTS"));
+  }
+
+  @Test
+  void parseVoiceReturnsParsedItemsAndValidatesBlankTranscript() throws Exception {
+    UUID foodId = UUID.randomUUID();
+    VoiceFoodParseResponse parsed =
+        new VoiceFoodParseResponse(
+            "200g thịt bò xào rau",
+            MealType.LUNCH,
+            "RULE_BASED",
+            List.of(
+                new VoiceFoodParseResponse.ParsedVoiceFoodItem(
+                    "200g thịt bò xào rau",
+                    "thịt bò xào rau",
+                    BigDecimal.ONE,
+                    "g",
+                    new BigDecimal("200.0"),
+                    0.96,
+                    true,
+                    foodId,
+                    "Thịt bò xào rau",
+                    "1 đĩa",
+                    new BigDecimal("200.0"),
+                    new BigDecimal("130.0"),
+                    new BigDecimal("14.0"),
+                    new BigDecimal("6.0"),
+                    new BigDecimal("5.0"),
+                    260,
+                    new BigDecimal("28.0"),
+                    new BigDecimal("12.0"),
+                    new BigDecimal("10.0"),
+                    false,
+                    List.of(),
+                    List.of())));
+    when(voiceFoodParseService.parseTranscript(userId, "200g thịt bò xào rau", MealType.LUNCH))
+        .thenReturn(parsed);
+
+    mockMvc
+        .perform(
+            post("/api/food-logs/parse-voice")
+                .with(auth())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"transcript\":\"200g thịt bò xào rau\",\"defaultMealType\":\"LUNCH\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.success").value(true))
+        .andExpect(jsonPath("$.data.parserMode").value("RULE_BASED"))
+        .andExpect(jsonPath("$.data.items[0].foodId").value(foodId.toString()))
+        .andExpect(jsonPath("$.data.items[0].estimatedCalories").value(260));
+
+    mockMvc
+        .perform(
+            post("/api/food-logs/parse-voice")
+                .with(auth())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"transcript\":\"   \"}"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void parseVoiceReturns429WhenRateLimited() throws Exception {
+    doThrow(new BusinessException(ErrorCode.TOO_MANY_REQUESTS, 20L))
+        .when(nutriRateLimiter)
+        .checkVoiceParse(userId);
+
+    mockMvc
+        .perform(
+            post("/api/food-logs/parse-voice")
+                .with(auth())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"transcript\":\"1 tô phở bò\"}"))
         .andExpect(status().isTooManyRequests())
         .andExpect(jsonPath("$.error.code").value("TOO_MANY_REQUESTS"));
   }

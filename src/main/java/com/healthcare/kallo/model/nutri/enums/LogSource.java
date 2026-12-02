@@ -6,5 +6,6 @@ public enum LogSource {
   SEARCH,
   CUSTOM,
   MEAL_PLAN,
-  COPY
+  COPY,
+  VOICE
 }

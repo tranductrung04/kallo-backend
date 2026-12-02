@@ -168,6 +168,14 @@ app:
       read-timeout: ${NUTRI_AI_READ_TIMEOUT:35s}
       confidence-threshold: ${NUTRI_AI_CONFIDENCE_THRESHOLD:0.45}
       mock-enabled: ${NUTRI_AI_MOCK_ENABLED:false}
+    voice:
+      llm-enabled: ${NUTRI_VOICE_LLM_ENABLED:true}
+      llm-connect-timeout: ${NUTRI_VOICE_LLM_CONNECT_TIMEOUT:4s}
+      llm-read-timeout: ${NUTRI_VOICE_LLM_READ_TIMEOUT:12s}
+      max-items: ${NUTRI_VOICE_MAX_ITEMS:8}
+    rate-limit:
+      recognize-per-minute: ${NUTRI_RATE_LIMIT_RECOGNIZE_PER_MINUTE:10}
+      voice-parse-per-minute: ${NUTRI_RATE_LIMIT_VOICE_PARSE_PER_MINUTE:15}
   game:
     daily-goal:
       min-meals: ${APP_GAME_DAILY_GOAL_MIN_MEALS:2}

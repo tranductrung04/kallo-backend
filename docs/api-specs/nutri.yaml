@@ -249,6 +249,37 @@ paths:
         '504':
           $ref: '#/components/responses/AiServiceTimeout'
 
+  /api/food-logs/parse-voice:
+    post:
+      tags: [Food logs]
+      summary: Phân tích văn bản giọng nói tiếng Việt thành danh sách món ăn và khẩu phần
+      description: |
+        Nhận chuỗi transcript tiếng Việt (tối đa 500 ký tự), áp dụng rate limit qua `NutriRateLimiter`,
+        bóc tách nhiều món ăn cùng định lượng/bữa ăn (ưu tiên LLM JSON extractor với fallback rule-based tiếng Việt),
+        đối chiếu từ điển món ăn (`SYSTEM` + `USER_CUSTOM` của người dùng) và kiểm tra cảnh báo dị ứng.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParseVoiceFoodRequest'
+            example:
+              transcript: "Trưa nay ăn 1 chén cơm trắng và 200g thịt bò xào rau"
+              defaultMealType: "LUNCH"
+      responses:
+        '200':
+          description: Danh sách món ăn đã phân tích kèm ứng viên gợi ý và thông tin dinh dưỡng trên 100g
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseVoiceFoodParse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /api/food-logs/{id}/feedback:
     post:
       tags: [Food logs]
@@ -529,7 +560,7 @@ components:
       enum: [BREAKFAST, LUNCH, DINNER, SNACK]
     LogSource:
       type: string
-      enum: [SEARCH, AI_PHOTO, BARCODE, CUSTOM, MEAL_PLAN, COPY]
+      enum: [SEARCH, AI_PHOTO, BARCODE, CUSTOM, MEAL_PLAN, COPY, VOICE]
     FoodCategory:
       type: string
       enum: [STAPLE, NOODLE, RICE, SOUP, MEAT, SEAFOOD, VEGETABLE, SNACK, BEVERAGE, OTHER]
@@ -839,4 +870,74 @@ components:
         data:
           type: array
           items: { $ref: '#/components/schemas/DailySummaryResponse' }
+        error: { nullable: true, example: null }
+
+    ParseVoiceFoodRequest:
+      type: object
+      required: [transcript]
+      properties:
+        transcript: { type: string, minLength: 1, maxLength: 500 }
+        defaultMealType: { $ref: '#/components/schemas/MealType', nullable: true }
+
+    VoiceFoodCandidate:
+      type: object
+      properties:
+        foodId: { type: string, format: uuid }
+        foodName: { type: string }
+        defaultServingName: { type: string, nullable: true }
+        defaultServingGrams: { type: number, nullable: true }
+        caloriesPer100g: { type: number, nullable: true }
+        proteinPer100g: { type: number, nullable: true }
+        carbsPer100g: { type: number, nullable: true }
+        fatPer100g: { type: number, nullable: true }
+        hasAllergyWarning: { type: boolean }
+        allergicIngredients:
+          type: array
+          items: { $ref: '#/components/schemas/AllergicIngredientWarning' }
+
+    ParsedVoiceFoodItem:
+      type: object
+      properties:
+        rawPhrase: { type: string }
+        query: { type: string }
+        quantity: { type: number, nullable: true }
+        unit: { type: string, nullable: true }
+        estimatedServingGrams: { type: number }
+        confidence: { type: number }
+        matched: { type: boolean }
+        foodId: { type: string, format: uuid, nullable: true }
+        foodName: { type: string }
+        defaultServingName: { type: string, nullable: true }
+        defaultServingGrams: { type: number, nullable: true }
+        caloriesPer100g: { type: number, nullable: true }
+        proteinPer100g: { type: number, nullable: true }
+        carbsPer100g: { type: number, nullable: true }
+        fatPer100g: { type: number, nullable: true }
+        estimatedCalories: { type: integer, nullable: true }
+        estimatedProteinG: { type: number, nullable: true }
+        estimatedCarbsG: { type: number, nullable: true }
+        estimatedFatG: { type: number, nullable: true }
+        hasAllergyWarning: { type: boolean }
+        allergicIngredients:
+          type: array
+          items: { $ref: '#/components/schemas/AllergicIngredientWarning' }
+        candidates:
+          type: array
+          items: { $ref: '#/components/schemas/VoiceFoodCandidate' }
+
+    VoiceFoodParseResponse:
+      type: object
+      properties:
+        transcript: { type: string }
+        inferredMealType: { $ref: '#/components/schemas/MealType', nullable: true }
+        parserMode: { type: string, enum: [LLM, RULE_BASED] }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ParsedVoiceFoodItem' }
+
+    ApiResponseVoiceFoodParse:
+      type: object
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/VoiceFoodParseResponse' }
         error: { nullable: true, example: null }
