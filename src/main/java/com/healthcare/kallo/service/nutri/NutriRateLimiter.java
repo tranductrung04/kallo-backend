@@ -37,4 +37,19 @@ public class NutriRateLimiter {
       log.warn("NUTRI rate limiter unavailable, failing open for user {}", userId, e);
     }
   }
+
+  public void checkVoiceParse(UUID userId) {
+    int limit = properties.getRateLimit().getVoiceParsePerMinute();
+    try {
+      RateLimiter.Result result = rateLimiter.check(
+          "nutri:voice-parse:" + userId, limit, Duration.ofMinutes(1));
+      if (!result.allowed()) {
+        throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS, result.retryAfterSeconds());
+      }
+    } catch (BusinessException e) {
+      throw e;
+    } catch (RuntimeException e) {
+      log.warn("NUTRI voice rate limiter unavailable, failing open for user {}", userId, e);
+    }
+  }
 }

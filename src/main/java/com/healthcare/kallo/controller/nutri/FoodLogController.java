@@ -4,16 +4,19 @@ import com.healthcare.kallo.common.ApiResponse;
 import com.healthcare.kallo.dto.request.nutri.CopyMealRequest;
 import com.healthcare.kallo.dto.request.nutri.CreateFoodLogRequest;
 import com.healthcare.kallo.dto.request.nutri.FoodFeedbackRequest;
+import com.healthcare.kallo.dto.request.nutri.ParseVoiceFoodRequest;
 import com.healthcare.kallo.dto.request.nutri.UpdateFoodLogRequest;
 import com.healthcare.kallo.dto.response.food.FoodSearchItemResponse;
 import com.healthcare.kallo.dto.response.nutri.CopyMealResponse;
 import com.healthcare.kallo.dto.response.nutri.DailyFoodLogsResponse;
 import com.healthcare.kallo.dto.response.nutri.FoodLogResponse;
 import com.healthcare.kallo.dto.response.nutri.FoodRecognitionResponse;
+import com.healthcare.kallo.dto.response.nutri.VoiceFoodParseResponse;
 import com.healthcare.kallo.security.auth.CurrentUser;
 import com.healthcare.kallo.service.nutri.FoodLogService;
 import com.healthcare.kallo.service.nutri.FoodRecognitionService;
 import com.healthcare.kallo.service.nutri.NutriRateLimiter;
+import com.healthcare.kallo.service.nutri.VoiceFoodParseService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -36,14 +39,17 @@ public class FoodLogController {
 
   private final FoodLogService foodLogService;
   private final FoodRecognitionService foodRecognitionService;
+  private final VoiceFoodParseService voiceFoodParseService;
   private final NutriRateLimiter nutriRateLimiter;
 
   public FoodLogController(
       FoodLogService foodLogService,
       FoodRecognitionService foodRecognitionService,
+      VoiceFoodParseService voiceFoodParseService,
       NutriRateLimiter nutriRateLimiter) {
     this.foodLogService = foodLogService;
     this.foodRecognitionService = foodRecognitionService;
+    this.voiceFoodParseService = voiceFoodParseService;
     this.nutriRateLimiter = nutriRateLimiter;
   }
 
@@ -116,6 +122,17 @@ public class FoodLogController {
     nutriRateLimiter.checkRecognize(userId);
     MultipartFile resolvedImage = (image != null && !image.isEmpty()) ? image : file;
     return ApiResponse.success(foodRecognitionService.recognize(userId, resolvedImage));
+  }
+
+  @PostMapping("/parse-voice")
+  @Operation(summary = "Parse Vietnamese voice transcript into matched food items and portions")
+  public ApiResponse<VoiceFoodParseResponse> parseVoice(
+      @Valid @RequestBody ParseVoiceFoodRequest request, Authentication authentication) {
+    UUID userId = CurrentUser.id(authentication);
+    nutriRateLimiter.checkVoiceParse(userId);
+    return ApiResponse.success(
+        voiceFoodParseService.parseTranscript(
+            userId, request.transcript(), request.defaultMealType()));
   }
 
   @PostMapping("/{id}/feedback")

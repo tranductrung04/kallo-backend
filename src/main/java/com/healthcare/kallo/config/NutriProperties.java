@@ -20,6 +20,7 @@ import org.springframework.validation.annotation.Validated;
 public class NutriProperties {
 
   @Valid @NotNull private Ai ai = new Ai();
+  @Valid @NotNull private Voice voice = new Voice();
   @Valid @NotNull private RateLimit rateLimit = new RateLimit();
   @Valid @NotNull private Storage storage = new Storage();
 
@@ -52,8 +53,18 @@ public class NutriProperties {
 
   @Getter
   @Setter
+  public static class Voice {
+    private boolean llmEnabled = true;
+    @NotNull private Duration llmConnectTimeout = Duration.ofSeconds(4);
+    @NotNull private Duration llmReadTimeout = Duration.ofSeconds(12);
+    @Min(1) private int maxItems = 8;
+  }
+
+  @Getter
+  @Setter
   public static class RateLimit {
     @Min(1) private int recognizePerMinute = 10;
+    @Min(1) private int voiceParsePerMinute = 15;
   }
 
   @Getter
