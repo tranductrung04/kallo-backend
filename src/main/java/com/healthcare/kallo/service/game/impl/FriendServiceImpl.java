@@ -202,6 +202,6 @@ public class FriendServiceImpl implements com.healthcare.kallo.service.game.Frie
   }
 
   private String avatar(String key) {
-    return key == null ? null : storage.presignedUrl(key, avatarExpiration);
+    return key == null || key.isBlank() ? null : storage.presignedUrl(key, avatarExpiration);
   }
 }

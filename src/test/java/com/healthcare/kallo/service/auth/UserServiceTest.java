@@ -14,12 +14,20 @@ import com.healthcare.kallo.model.auth.enums.UserStatus;
 import com.healthcare.kallo.repository.auth.UserRepository;
 import com.healthcare.kallo.repository.act.WeightLogRepository;
 import com.healthcare.kallo.service.auth.impl.UserServiceImpl;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -94,10 +102,32 @@ class UserServiceTest {
   }
 
   @Test
-  void uploadsValidJpegAndReturnsPresignedUrl() {
+  void rejectsCorruptImageWithValidJpegMagicBytes() {
     var file =
         new MockMultipartFile(
-            "file", "avatar.png", "image/png", new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff});
+            "file", "avatar.jpg", "image/jpeg", new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff});
+
+    assertThatThrownBy(() -> service.updateAvatar(user.getId(), file))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("Invalid file");
+    verifyNoInteractions(storage);
+  }
+
+  @Test
+  void doesNotUploadAvatarWhenUserDoesNotExist() throws Exception {
+    UUID unknownId = UUID.randomUUID();
+    when(users.findById(unknownId)).thenReturn(Optional.empty());
+    var file = new MockMultipartFile("file", "avatar.jpg", "image/jpeg", jpegBytes(100, 100));
+
+    assertThatThrownBy(() -> service.updateAvatar(unknownId, file))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("Authentication required");
+    verifyNoInteractions(storage);
+  }
+
+  @Test
+  void uploadsValidJpegAndReturnsPresignedUrl() throws Exception {
+    var file = new MockMultipartFile("file", "avatar.png", "image/png", jpegBytes(200, 200));
     when(storage.presignedUrl(anyString(), any())).thenReturn("http://localhost:9000/avatar");
     when(users.updateAvatarKey(eq(user.getId()), anyString(), any())).thenReturn(1);
     user.setAvatarUrl("avatars/" + user.getId() + "/old.jpg");
@@ -105,16 +135,42 @@ class UserServiceTest {
     var result = service.updateAvatar(user.getId(), file);
 
     assertThat(result.avatarUrl()).isEqualTo("http://localhost:9000/avatar");
-    verify(storage).upload(anyString(), any(), eq(3L), eq("image/jpeg"));
+    verify(storage).upload(anyString(), any(), anyLong(), eq("image/jpeg"));
     verify(users).updateAvatarKey(eq(user.getId()), anyString(), any());
     verify(storage).delete("avatars/" + user.getId() + "/old.jpg");
   }
 
   @Test
-  void keepsNewAvatarWhenOldObjectDeletionFails() {
-    var file =
-        new MockMultipartFile(
-            "file", "avatar.jpg", "image/jpeg", new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff});
+  void resizesOversizedAvatarAndStripsExifMetadata() throws Exception {
+    byte[] rawWithExif = injectFakeExifSegment(jpegBytes(1200, 800));
+    var file = new MockMultipartFile("file", "avatar.jpg", "image/jpeg", rawWithExif);
+    when(storage.presignedUrl(anyString(), any())).thenReturn("http://localhost:9000/avatar");
+    when(users.updateAvatarKey(eq(user.getId()), anyString(), any())).thenReturn(1);
+
+    final byte[][] uploadedBytes = new byte[1][];
+    doAnswer(
+            invocation -> {
+              InputStream in = invocation.getArgument(1);
+              uploadedBytes[0] = in.readAllBytes();
+              return null;
+            })
+        .when(storage)
+        .upload(anyString(), any(), anyLong(), eq("image/jpeg"));
+
+    service.updateAvatar(user.getId(), file);
+
+    assertThat(uploadedBytes[0]).isNotNull();
+    BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(uploadedBytes[0]));
+    assertThat(decoded).isNotNull();
+    assertThat(decoded.getWidth()).isEqualTo(512);
+    assertThat(decoded.getHeight()).isEqualTo(341);
+    assertThat(new String(uploadedBytes[0], java.nio.charset.StandardCharsets.ISO_8859_1))
+        .doesNotContain("FAKE-GPS-EXIF");
+  }
+
+  @Test
+  void keepsNewAvatarWhenOldObjectDeletionFails() throws Exception {
+    var file = new MockMultipartFile("file", "avatar.jpg", "image/jpeg", jpegBytes(100, 100));
     when(storage.presignedUrl(anyString(), any())).thenReturn("http://localhost:9000/avatar");
     when(users.updateAvatarKey(eq(user.getId()), anyString(), any())).thenReturn(1);
     user.setAvatarUrl("avatars/" + user.getId() + "/old.jpg");
@@ -129,17 +185,40 @@ class UserServiceTest {
   }
 
   @Test
-  void rejectsAvatarWhenDatabaseUpdateAffectsNoUser() {
-    var file =
-        new MockMultipartFile(
-            "file", "avatar.jpg", "image/jpeg", new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff});
+  void cleansUpUploadedOrphanWhenDatabaseUpdateAffectsNoUser() throws Exception {
+    var file = new MockMultipartFile("file", "avatar.jpg", "image/jpeg", jpegBytes(100, 100));
     when(users.updateAvatarKey(eq(user.getId()), anyString(), any())).thenReturn(0);
+    ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
 
     assertThatThrownBy(() -> service.updateAvatar(user.getId(), file))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("Authentication required");
-    verify(storage).upload(anyString(), any(), eq(3L), eq("image/jpeg"));
-    verify(storage, never()).delete(anyString());
+    verify(storage).upload(keyCaptor.capture(), any(), anyLong(), eq("image/jpeg"));
+    verify(storage).delete(keyCaptor.getValue());
+  }
+
+  @Test
+  void cleansUpUploadedOrphanWhenDatabaseUpdateThrows() throws Exception {
+    var file = new MockMultipartFile("file", "avatar.jpg", "image/jpeg", jpegBytes(100, 100));
+    when(users.updateAvatarKey(eq(user.getId()), anyString(), any()))
+        .thenThrow(new IllegalStateException("db down"));
+    ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
+
+    assertThatThrownBy(() -> service.updateAvatar(user.getId(), file))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("db down");
+    verify(storage).upload(keyCaptor.capture(), any(), anyLong(), eq("image/jpeg"));
+    verify(storage).delete(keyCaptor.getValue());
+  }
+
+  @Test
+  void getMeReturnsNullAvatarUrlWhenStoredKeyIsBlank() {
+    user.setAvatarUrl("   ");
+
+    var profile = service.getMe(user.getId());
+
+    assertThat(profile.avatarUrl()).isNull();
+    verifyNoInteractions(storage);
   }
 
   @Test
@@ -234,5 +313,33 @@ class UserServiceTest {
     service.deleteAccount(user.getId(), new DeleteAccountRequest("Password1", null));
 
     verify(users).delete(user);
+  }
+
+  private static byte[] jpegBytes(int width, int height) throws Exception {
+    BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+    Graphics2D g = image.createGraphics();
+    g.setColor(Color.BLUE);
+    g.fillRect(0, 0, width, height);
+    g.dispose();
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    ImageIO.write(image, "jpg", out);
+    return out.toByteArray();
+  }
+
+  private static byte[] injectFakeExifSegment(byte[] jpeg) {
+    byte[] payload = "Exif\0\0FAKE-GPS-EXIF".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+    int segmentLength = payload.length + 2;
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    // SOI marker (FF D8)
+    out.write(jpeg, 0, 2);
+    // APP1 EXIF marker (FF E1)
+    out.write(0xFF);
+    out.write(0xE1);
+    out.write((segmentLength >> 8) & 0xFF);
+    out.write(segmentLength & 0xFF);
+    out.write(payload, 0, payload.length);
+    // Remaining JPEG bytes
+    out.write(jpeg, 2, jpeg.length - 2);
+    return out.toByteArray();
   }
 }

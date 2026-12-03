@@ -49,7 +49,7 @@ spring:
   servlet:
     multipart:
       max-file-size: 2MB
-      max-request-size: 2MB
+      max-request-size: 3MB
 
 app:
   otp-hmac-secret: ${OTP_HMAC_SECRET}
@@ -96,6 +96,7 @@ app:
     bucket: ${STORAGE_BUCKET}
     public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:http://localhost:9000}
     presigned-url-expiration: ${STORAGE_PRESIGNED_URL_EXPIRATION:15m}
+    region: ${STORAGE_REGION:us-east-1}
   push:
     enabled: ${PUSH_ENABLED:false}
     credentials-path: ${FCM_CREDENTIALS_PATH:}

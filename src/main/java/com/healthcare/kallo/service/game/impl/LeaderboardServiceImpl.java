@@ -175,7 +175,7 @@ public class LeaderboardServiceImpl implements LeaderboardService {
   }
 
   private String avatar(String key) {
-    return key == null ? null : storage.presignedUrl(key, AVATAR_EXPIRATION);
+    return key == null || key.isBlank() ? null : storage.presignedUrl(key, AVATAR_EXPIRATION);
   }
 
   private record Period(Instant from, Instant to) {}
