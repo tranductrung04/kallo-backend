@@ -16,6 +16,7 @@ public class MinioStorageService implements StorageService {
   private final MinioClient client;
   private final MinioClient presigningClient;
   private final StorageProperties properties;
+  private volatile boolean bucketVerified;
 
   public MinioStorageService(
       @Qualifier("storageClient") MinioClient client,
@@ -29,12 +30,7 @@ public class MinioStorageService implements StorageService {
   @Override
   public void upload(String objectKey, InputStream content, long size, String contentType) {
     try {
-      boolean bucketExists =
-          client.bucketExists(
-              BucketExistsArgs.builder().bucket(properties.bucket()).build());
-      if (!bucketExists) {
-        client.makeBucket(MakeBucketArgs.builder().bucket(properties.bucket()).build());
-      }
+      ensureBucketExists();
       client.putObject(
           PutObjectArgs.builder()
               .bucket(properties.bucket())
@@ -44,6 +40,24 @@ public class MinioStorageService implements StorageService {
               .build());
     } catch (Exception e) {
       throw new IllegalStateException("Unable to upload object", e);
+    }
+  }
+
+  private void ensureBucketExists() throws Exception {
+    if (bucketVerified) {
+      return;
+    }
+    synchronized (this) {
+      if (bucketVerified) {
+        return;
+      }
+      boolean bucketExists =
+          client.bucketExists(
+              BucketExistsArgs.builder().bucket(properties.bucket()).build());
+      if (!bucketExists) {
+        client.makeBucket(MakeBucketArgs.builder().bucket(properties.bucket()).build());
+      }
+      bucketVerified = true;
     }
   }
 

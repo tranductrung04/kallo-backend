@@ -15,7 +15,7 @@ public class StorageConfig {
     return MinioClient.builder()
         .endpoint(properties.endpoint())
         .credentials(properties.accessKey(), properties.secretKey())
-        .region("us-east-1")
+        .region(properties.region())
         .build();
   }
 
@@ -25,7 +25,7 @@ public class StorageConfig {
     return MinioClient.builder()
         .endpoint(properties.publicEndpoint())
         .credentials(properties.accessKey(), properties.secretKey())
-        .region("us-east-1")
+        .region(properties.region())
         .build();
   }
 }

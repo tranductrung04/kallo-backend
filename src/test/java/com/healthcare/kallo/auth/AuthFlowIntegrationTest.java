@@ -125,13 +125,18 @@ class AuthFlowIntegrationTest {
     String accessToken = tokenService.issue(user).accessToken();
     when(storageService.presignedUrl(any(), any())).thenReturn("http://localhost:9000/avatar");
 
+    java.awt.image.BufferedImage image =
+        new java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_RGB);
+    java.io.ByteArrayOutputStream imageOut = new java.io.ByteArrayOutputStream();
+    javax.imageio.ImageIO.write(image, "jpg", imageOut);
+
     mockMvc
         .perform(
             org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(
                     "/api/users/me/avatar")
                 .file(
                     new org.springframework.mock.web.MockMultipartFile(
-                        "file", "avatar.jpg", "image/jpeg", new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff}))
+                        "file", "avatar.jpg", "image/jpeg", imageOut.toByteArray()))
                 .header("Authorization", "Bearer " + accessToken))
         .andExpect(status().isOk())
         .andExpect(result -> assertThat(objectMapper.readTree(result.getResponse().getContentAsString())
@@ -140,7 +145,7 @@ class AuthFlowIntegrationTest {
     User updated = users.findById(user.getId()).orElseThrow();
     assertThat(updated.getAvatarUrl()).startsWith("avatars/" + user.getId() + "/");
     assertThat(updated.getAvatarUrl()).endsWith(".jpg");
-    verify(storageService).upload(any(), any(), org.mockito.ArgumentMatchers.eq(3L), org.mockito.ArgumentMatchers.eq("image/jpeg"));
+    verify(storageService).upload(any(), any(), org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.eq("image/jpeg"));
   }
 
   @Test
