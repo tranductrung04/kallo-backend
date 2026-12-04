@@ -46,7 +46,7 @@ class AdminBadgeServiceImplTest {
   void g4RejectsFirstLogWithThresholdOtherThanOne() {
     CreateBadgeRequest req =
         new CreateBadgeRequest(
-            "FIRST_LOG_5", "First", "Desc", null, BadgeRuleType.FIRST_LOG, 5, 10, true, null);
+            "First", "Desc", null, BadgeRuleType.FIRST_LOG, 5, 10, true, null);
     assertThatThrownBy(() -> service.create(ACTOR_ID, req, "127.0.0.1"))
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
@@ -54,43 +54,10 @@ class AdminBadgeServiceImplTest {
   }
 
   @Test
-  void g3BlocksCreatingOrActivatingUnsupportedWeightGoalReachedBadge() {
-    CreateBadgeRequest activeReq =
+  void g5AssignsAutoSortOrderAndRecordsAuditWithName() {
+    CreateBadgeRequest req =
         new CreateBadgeRequest(
-            "GOAL_ACTIVE", "Goal", "Desc", null, BadgeRuleType.WEIGHT_GOAL_REACHED, null, 50, true, 10);
-    assertThatThrownBy(() -> service.create(ACTOR_ID, activeReq, "127.0.0.1"))
-        .isInstanceOf(BusinessException.class)
-        .extracting("errorCode")
-        .isEqualTo(ErrorCode.BADGE_RULE_NOT_SUPPORTED);
-
-    UUID id = UUID.randomUUID();
-    Badge inactive = badge(id, "GOAL_INACTIVE", BadgeRuleType.WEIGHT_GOAL_REACHED, null, false, 0);
-    when(badges.findById(id)).thenReturn(Optional.of(inactive));
-
-    assertThatThrownBy(
-            () ->
-                service.activate(
-                    ACTOR_ID,
-                    id,
-                    new AdminGameVersionedReasonRequest(0, "Try enabling unsupported badge"),
-                    "127.0.0.1"))
-        .isInstanceOf(BusinessException.class)
-        .extracting("errorCode")
-        .isEqualTo(ErrorCode.BADGE_RULE_NOT_SUPPORTED);
-  }
-
-  @Test
-  void g5RejectsDuplicateCodeAndAssignsAutoSortOrder() {
-    when(badges.existsByCode("STREAK_14")).thenReturn(true);
-    CreateBadgeRequest dup =
-        new CreateBadgeRequest(
-            "STREAK_14", "14d", "Desc", null, BadgeRuleType.STREAK_DAYS, 14, 30, true, null);
-    assertThatThrownBy(() -> service.create(ACTOR_ID, dup, "127.0.0.1"))
-        .isInstanceOf(BusinessException.class)
-        .extracting("errorCode")
-        .isEqualTo(ErrorCode.BADGE_CODE_EXISTS);
-
-    when(badges.existsByCode("STREAK_14")).thenReturn(false);
+            "14d Streak", "Desc", null, BadgeRuleType.STREAK_DAYS, 14, 30, true, null);
     when(badges.findMaxSortOrder()).thenReturn(8);
     when(badges.saveAndFlush(any(Badge.class))).thenAnswer(inv -> {
       Badge b = inv.getArgument(0);
@@ -98,7 +65,7 @@ class AdminBadgeServiceImplTest {
       return b;
     });
 
-    AdminBadgeResponse created = service.create(ACTOR_ID, dup, "127.0.0.1");
+    AdminBadgeResponse created = service.create(ACTOR_ID, req, "127.0.0.1");
     assertThat(created.sortOrder()).isEqualTo(9);
     verify(auditService)
         .record(
@@ -106,7 +73,7 @@ class AdminBadgeServiceImplTest {
             org.mockito.ArgumentMatchers.eq(AdminAction.BADGE_CREATED),
             org.mockito.ArgumentMatchers.eq("BADGE"),
             any(),
-            org.mockito.ArgumentMatchers.eq("STREAK_14"),
+            org.mockito.ArgumentMatchers.eq("14d Streak"),
             any(),
             any(),
             any());
@@ -115,7 +82,7 @@ class AdminBadgeServiceImplTest {
   @Test
   void updateEnforcesOptimisticLockEarnedRuleLockAndNoopSkip() {
     UUID id = UUID.randomUUID();
-    Badge existing = badge(id, "STREAK_7", BadgeRuleType.STREAK_DAYS, 7, true, 2);
+    Badge existing = badge(id, "Streak 7", BadgeRuleType.STREAK_DAYS, 7, true, 2);
     when(badges.findById(id)).thenReturn(Optional.of(existing));
 
     UpdateBadgeRequest stale =
@@ -147,7 +114,7 @@ class AdminBadgeServiceImplTest {
   @Test
   void idempotentStatusSkipsAudit() {
     UUID id = UUID.randomUUID();
-    Badge badge = badge(id, "SPRING_CUP", BadgeRuleType.STREAK_DAYS, 7, true, 1);
+    Badge badge = badge(id, "Spring Cup", BadgeRuleType.STREAK_DAYS, 7, true, 1);
     when(badges.findById(id)).thenReturn(Optional.of(badge));
 
     AdminBadgeResponse alreadyActive =
@@ -159,15 +126,14 @@ class AdminBadgeServiceImplTest {
 
   private static Badge badge(
       UUID id,
-      String code,
+      String name,
       BadgeRuleType ruleType,
       Integer threshold,
       boolean active,
       int version) {
     Badge b = new Badge();
     b.setId(id);
-    b.setCode(code);
-    b.setName("Streak 7");
+    b.setName(name);
     b.setDescription("Desc");
     b.setIconKey("icon");
     b.setRuleType(ruleType);

@@ -29,9 +29,6 @@ public class Badge {
   @GeneratedValue(strategy = GenerationType.UUID)
   private UUID id;
 
-  @Column(nullable = false, unique = true, length = 50)
-  private String code;
-
   @Column(nullable = false, length = 100)
   private String name;
 

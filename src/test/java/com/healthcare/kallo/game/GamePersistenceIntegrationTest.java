@@ -17,6 +17,7 @@ import com.healthcare.kallo.model.game.Streak;
 import com.healthcare.kallo.event.game.DailyProgressChangedEvent;
 import com.healthcare.kallo.model.game.UserBadge;
 import com.healthcare.kallo.model.game.UserGameSettings;
+import com.healthcare.kallo.model.game.enums.BadgeRuleType;
 import com.healthcare.kallo.model.game.enums.FriendshipStatus;
 import com.healthcare.kallo.model.game.enums.PointSource;
 import com.healthcare.kallo.repository.game.BadgeRepository;
@@ -74,7 +75,7 @@ class GamePersistenceIntegrationTest extends ActIntegrationTestBase {
     assertThatThrownBy(() -> settings.saveAndFlush(settings(second, "2345678A")))
         .isInstanceOf(DataIntegrityViolationException.class);
 
-    Badge badge = badges.findByCode("FIRST_LOG").orElseThrow();
+    Badge badge = badges.findByRuleTypeAndThreshold(BadgeRuleType.FIRST_LOG, 1).orElseThrow();
     UserBadge earned = new UserBadge();
     earned.setUser(first);
     earned.setBadge(badge);
@@ -141,7 +142,7 @@ class GamePersistenceIntegrationTest extends ActIntegrationTestBase {
     streakService.recompute(user.getId());
     streakService.recompute(user.getId());
 
-    Badge badge = badges.findByCode("STREAK_7").orElseThrow();
+    Badge badge = badges.findByRuleTypeAndThreshold(BadgeRuleType.STREAK_DAYS, 7).orElseThrow();
     assertThat(jdbc.queryForObject(
         "select count(*) from user_badges where user_id = ? and badge_id = ?", Long.class,
         user.getId(), badge.getId())).isOne();
@@ -153,7 +154,7 @@ class GamePersistenceIntegrationTest extends ActIntegrationTestBase {
   @Test
   void earnedStreakBadgeRemainsAfterStreakBreaks() {
     User user = verifiedUser("game-badge-retained");
-    Badge badge = badges.findByCode("STREAK_7").orElseThrow();
+    Badge badge = badges.findByRuleTypeAndThreshold(BadgeRuleType.STREAK_DAYS, 7).orElseThrow();
     UserBadge earned = new UserBadge();
     earned.setUser(user);
     earned.setBadge(badge);
@@ -170,7 +171,7 @@ class GamePersistenceIntegrationTest extends ActIntegrationTestBase {
   @Test
   void concurrentBadgeGrantsCreateOneBadgeAndOnePoint() throws Exception {
     User user = verifiedUser("game-badge-concurrent");
-    Badge badge = badges.findByCode("FIRST_LOG").orElseThrow();
+    Badge badge = badges.findByRuleTypeAndThreshold(BadgeRuleType.FIRST_LOG, 1).orElseThrow();
     int workers = 2;
     CountDownLatch ready = new CountDownLatch(workers);
     CountDownLatch start = new CountDownLatch(1);
@@ -219,25 +220,36 @@ class GamePersistenceIntegrationTest extends ActIntegrationTestBase {
         .content("{\"action\":\"ACCEPT\"}"))
         .andExpect(status().isOk());
 
-    awaitBadge(requester.getId(), "FIRST_FRIEND");
-    awaitBadge(addressee.getId(), "FIRST_FRIEND");
+    awaitBadge(requester.getId(), BadgeRuleType.FRIENDS_COUNT, 1);
+    awaitBadge(addressee.getId(), BadgeRuleType.FRIENDS_COUNT, 1);
   }
 
   @Test
   void inactiveBadgeCannotBeGranted() {
     User user = verifiedUser("game-badge-inactive");
-    Badge badge = badges.findByCode("WEIGHT_GOAL_REACHED").orElseThrow();
-
-    assertThat(badgeService.grant(user.getId(), badge.getId())).isFalse();
-    assertThat(jdbc.queryForObject(
-        "select count(*) from user_badges where user_id = ? and badge_id = ?", Long.class,
-        user.getId(), badge.getId())).isZero();
+    Badge inactive = new Badge();
+    inactive.setName("Inactive Test Badge");
+    inactive.setDescription("Not active");
+    inactive.setRuleType(BadgeRuleType.MEALS_LOGGED);
+    inactive.setThreshold(50);
+    inactive.setPoints(10);
+    inactive.setActive(false);
+    inactive.setSortOrder(99);
+    Badge badge = badges.saveAndFlush(inactive);
+    try {
+      assertThat(badgeService.grant(user.getId(), badge.getId())).isFalse();
+      assertThat(jdbc.queryForObject(
+          "select count(*) from user_badges where user_id = ? and badge_id = ?", Long.class,
+          user.getId(), badge.getId())).isZero();
+    } finally {
+      badges.deleteById(badge.getId());
+    }
   }
 
   @Test
   void badgeListMarksEarnedBadgesAndExcludesInactiveBadges() throws Exception {
     User user = verifiedUser("game-badge-api");
-    Badge badge = badges.findByCode("FIRST_LOG").orElseThrow();
+    Badge badge = badges.findByRuleTypeAndThreshold(BadgeRuleType.FIRST_LOG, 1).orElseThrow();
     UserBadge earned = new UserBadge();
     earned.setUser(user);
     earned.setBadge(badge);
@@ -246,12 +258,8 @@ class GamePersistenceIntegrationTest extends ActIntegrationTestBase {
     mockMvc.perform(get("/api/badges").header("Authorization", "Bearer " + accessToken(user)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.length()").value(5))
-        .andExpect(jsonPath("$.data[0].code").value("FIRST_LOG"))
-        .andExpect(jsonPath("$.data[0].earned").value(true))
-        .andExpect(jsonPath("$.data[1].code").value("STREAK_7"))
-        .andExpect(jsonPath("$.data[2].code").value("STREAK_30"))
-        .andExpect(jsonPath("$.data[3].code").value("STREAK_100"))
-        .andExpect(jsonPath("$.data[4].code").value("FIRST_FRIEND"));
+        .andExpect(jsonPath("$.data[0].id").value(badge.getId().toString()))
+        .andExpect(jsonPath("$.data[0].earned").value(true));
   }
 
   @Test
@@ -352,7 +360,7 @@ class GamePersistenceIntegrationTest extends ActIntegrationTestBase {
   void deletingUserCascadesAllGameRowsButKeepsSharedDefinitions() {
     User first = verifiedUser("game-cascade-a");
     User second = verifiedUser("game-cascade-b");
-    Badge badge = badges.findByCode("FIRST_LOG").orElseThrow();
+    Badge badge = badges.findByRuleTypeAndThreshold(BadgeRuleType.FIRST_LOG, 1).orElseThrow();
 
     settings.saveAndFlush(settings(first, "2345678C"));
     friendships.saveAndFlush(friendship(first, second));
@@ -432,8 +440,8 @@ class GamePersistenceIntegrationTest extends ActIntegrationTestBase {
     return point;
   }
 
-  private void awaitBadge(UUID userId, String code) throws InterruptedException {
-    UUID badgeId = badges.findByCode(code).orElseThrow().getId();
+  private void awaitBadge(UUID userId, BadgeRuleType ruleType, Integer threshold) throws InterruptedException {
+    UUID badgeId = badges.findByRuleTypeAndThreshold(ruleType, threshold).orElseThrow().getId();
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
     while (jdbc.queryForObject(
             "select count(*) from user_badges where user_id = ? and badge_id = ?",

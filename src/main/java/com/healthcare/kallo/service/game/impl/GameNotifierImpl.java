@@ -36,7 +36,6 @@ public class GameNotifierImpl implements GameNotifier {
     Map<String, Object> badgePayload = new HashMap<>();
     badgePayload.put("id", event.badgeId());
     if (badge != null) {
-      badgePayload.put("code", badge.getCode());
       badgePayload.put("name", badge.getName());
       badgePayload.put("iconKey", badge.getIconKey());
     }

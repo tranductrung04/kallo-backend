@@ -11,11 +11,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface BadgeRepository extends JpaRepository<Badge, UUID>, JpaSpecificationExecutor<Badge> {
-  List<Badge> findByActiveTrueOrderBySortOrderAscCodeAsc();
+  List<Badge> findByActiveTrueOrderBySortOrderAscNameAsc();
 
-  Optional<Badge> findByCode(String code);
-
-  boolean existsByCode(String code);
+  Optional<Badge> findByRuleTypeAndThreshold(BadgeRuleType ruleType, Integer threshold);
 
   long countByActiveTrue();
 

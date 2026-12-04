@@ -7,9 +7,9 @@ import com.healthcare.kallo.service.game.BadgeRuleContext;
 import org.springframework.stereotype.Component;
 
 @Component
-public class WeightGoalReachedRule implements BadgeRule {
-  @Override public BadgeRuleType type() { return BadgeRuleType.WEIGHT_GOAL_REACHED; }
+public class MealsLoggedRule implements BadgeRule {
+  @Override public BadgeRuleType type() { return BadgeRuleType.MEALS_LOGGED; }
   @Override public boolean isSatisfied(BadgeRuleContext context, Badge badge) {
-    return context.weightGoalReached();
+    return BadgeRuleSupport.atLeast(context.mealsLogged(), badge);
   }
 }

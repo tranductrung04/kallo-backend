@@ -107,7 +107,6 @@ public enum ErrorCode {
   CATEGORY_CHANGE_NOT_ALLOWED(HttpStatus.CONFLICT, "Cannot change category to or from WALKING/RUNNING"),
   MET_CHANGE_NEEDS_CONFIRMATION(HttpStatus.UNPROCESSABLE_ENTITY, "MET change exceeds 30% and requires explicit confirmation"),
   BADGE_NOT_FOUND(HttpStatus.NOT_FOUND, "Badge not found"),
-  BADGE_CODE_EXISTS(HttpStatus.CONFLICT, "Badge code already exists"),
   BADGE_LOCKED(HttpStatus.CONFLICT, "Badge rule and threshold cannot be modified after users have earned it"),
   BADGE_RULE_NOT_SUPPORTED(HttpStatus.CONFLICT, "Badge rule type is not supported yet"),
   POINTS_WOULD_GO_NEGATIVE(HttpStatus.CONFLICT, "Adjustment would cause total user points to become negative"),

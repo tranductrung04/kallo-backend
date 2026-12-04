@@ -49,6 +49,8 @@ public interface UserFoodLogRepository extends JpaRepository<UserFoodLog, UUID> 
   boolean existsByUserIdAndLoggedDateAndMealTypeAndDeletedAtIsNull(
       UUID userId, LocalDate loggedDate, MealType mealType);
 
+  long countByUserIdAndDeletedAtIsNull(UUID userId);
+
   @Query("""
       SELECT l.loggedAt FROM UserFoodLog l
       WHERE l.userId = :userId

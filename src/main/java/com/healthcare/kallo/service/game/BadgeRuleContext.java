@@ -7,4 +7,11 @@ public record BadgeRuleContext(
     int longestStreak,
     boolean firstLog,
     long friendsCount,
-    boolean weightGoalReached) {}
+    long mealsLogged,
+    long waterGoalDays,
+    long calorieGoalDays,
+    long workoutsLogged,
+    long activeMinutesTotal,
+    long weightLogsCount,
+    long totalPoints,
+    long mealPlansCreated) {}

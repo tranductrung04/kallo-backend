@@ -10,6 +10,7 @@ import com.healthcare.kallo.dto.response.plan.MealPlanItemResponse;
 import com.healthcare.kallo.dto.response.plan.MealPlanResponse;
 import com.healthcare.kallo.dto.response.plan.MealPlanSlotResponse;
 import com.healthcare.kallo.dto.response.plan.MealPlanSummaryResponse;
+import com.healthcare.kallo.event.game.MealPlanCreatedEvent;
 import com.healthcare.kallo.model.food.Food;
 import com.healthcare.kallo.model.food.enums.FoodCategory;
 import com.healthcare.kallo.model.food.enums.FoodSource;
@@ -56,6 +57,8 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -90,6 +93,37 @@ public class MealPlanServiceImpl implements MealPlanService {
   private final UserTimeResolver userTimeResolver;
   private final FoodImageStorageService foodImageStorageService;
   private final Clock clock;
+  private final ApplicationEventPublisher eventPublisher;
+
+  @Autowired
+  public MealPlanServiceImpl(
+      MealPlanRepository mealPlanRepository,
+      FoodRepository foodRepository,
+      UserHealthProfileRepository profileRepository,
+      UserChronicConditionRepository chronicConditionRepository,
+      UserFoodLogRepository userFoodLogRepository,
+      NutriAllergyChecker allergyChecker,
+      FoodLogService foodLogService,
+      RuleBasedMenuGenerator menuGenerator,
+      VectorSimilarityEngine vectorEngine,
+      UserTimeResolver userTimeResolver,
+      FoodImageStorageService foodImageStorageService,
+      Clock clock,
+      ApplicationEventPublisher eventPublisher) {
+    this.mealPlanRepository = mealPlanRepository;
+    this.foodRepository = foodRepository;
+    this.profileRepository = profileRepository;
+    this.chronicConditionRepository = chronicConditionRepository;
+    this.userFoodLogRepository = userFoodLogRepository;
+    this.allergyChecker = allergyChecker;
+    this.foodLogService = foodLogService;
+    this.menuGenerator = menuGenerator;
+    this.vectorEngine = vectorEngine;
+    this.userTimeResolver = userTimeResolver;
+    this.foodImageStorageService = foodImageStorageService;
+    this.clock = clock;
+    this.eventPublisher = eventPublisher;
+  }
 
   public MealPlanServiceImpl(
       MealPlanRepository mealPlanRepository,
@@ -104,18 +138,20 @@ public class MealPlanServiceImpl implements MealPlanService {
       UserTimeResolver userTimeResolver,
       FoodImageStorageService foodImageStorageService,
       Clock clock) {
-    this.mealPlanRepository = mealPlanRepository;
-    this.foodRepository = foodRepository;
-    this.profileRepository = profileRepository;
-    this.chronicConditionRepository = chronicConditionRepository;
-    this.userFoodLogRepository = userFoodLogRepository;
-    this.allergyChecker = allergyChecker;
-    this.foodLogService = foodLogService;
-    this.menuGenerator = menuGenerator;
-    this.vectorEngine = vectorEngine;
-    this.userTimeResolver = userTimeResolver;
-    this.foodImageStorageService = foodImageStorageService;
-    this.clock = clock;
+    this(
+        mealPlanRepository,
+        foodRepository,
+        profileRepository,
+        chronicConditionRepository,
+        userFoodLogRepository,
+        allergyChecker,
+        foodLogService,
+        menuGenerator,
+        vectorEngine,
+        userTimeResolver,
+        foodImageStorageService,
+        clock,
+        null);
   }
 
   @Override
@@ -217,6 +253,9 @@ public class MealPlanServiceImpl implements MealPlanService {
     }
 
     MealPlan saved = mealPlanRepository.saveAndFlush(plan);
+    if (eventPublisher != null) {
+      eventPublisher.publishEvent(new MealPlanCreatedEvent(userId, saved.getId()));
+    }
     return toResponse(saved, foodById);
   }
 
@@ -393,6 +432,9 @@ public class MealPlanServiceImpl implements MealPlanService {
     Map<UUID, Food> foodById = loadFoodsByIds(plan.getItems());
     recomputePlanAggregates(plan, foodById, effectivePref, conditionCodes);
     MealPlan saved = mealPlanRepository.saveAndFlush(plan);
+    if (eventPublisher != null) {
+      eventPublisher.publishEvent(new MealPlanCreatedEvent(userId, saved.getId()));
+    }
     return toResponse(saved, foodById);
   }
 

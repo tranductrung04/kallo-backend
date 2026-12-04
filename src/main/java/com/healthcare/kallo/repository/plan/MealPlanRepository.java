@@ -17,6 +17,8 @@ public interface MealPlanRepository extends JpaRepository<MealPlan, UUID> {
 
   Optional<MealPlan> findByIdAndUserId(UUID id, UUID userId);
 
+  long countByUserId(UUID userId);
+
   @Query("""
       SELECT DISTINCT p FROM MealPlan p
       LEFT JOIN FETCH p.items i

@@ -233,13 +233,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                   ErrorCode.CHRONIC_CONDITION_CODE_EXISTS.name(),
                   ErrorCode.CHRONIC_CONDITION_CODE_EXISTS.message()));
     }
-    if (message.contains("badges_code_key")) {
-      return ResponseEntity.status(ErrorCode.BADGE_CODE_EXISTS.status())
-          .body(
-              ApiResponse.error(
-                  ErrorCode.BADGE_CODE_EXISTS.name(),
-                  ErrorCode.BADGE_CODE_EXISTS.message()));
-    }
     if (message.contains("uq_game_adjustments_request")
         || message.contains("uq_notification_campaigns_request")) {
       return ResponseEntity.status(ErrorCode.IDEMPOTENCY_KEY_REUSED.status())
@@ -255,8 +248,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                   ErrorCode.NOTIFICATION_TEMPLATE_CODE_EXISTS.name(),
                   ErrorCode.NOTIFICATION_TEMPLATE_CODE_EXISTS.message()));
     }
-    if (message.contains("chk_badges_code")
-        || message.contains("chk_badges_rule_type")
+    if (message.contains("chk_badges_rule_type")
         || message.contains("chk_badges_threshold")
         || message.contains("chk_point_transactions_points")
         || message.contains("chk_notification_templates_code")) {

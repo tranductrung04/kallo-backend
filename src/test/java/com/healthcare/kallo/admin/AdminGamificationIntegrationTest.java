@@ -15,6 +15,7 @@ import com.healthcare.kallo.model.auth.enums.AuthProvider;
 import com.healthcare.kallo.model.auth.enums.Role;
 import com.healthcare.kallo.model.auth.enums.UserStatus;
 import com.healthcare.kallo.model.game.Badge;
+import com.healthcare.kallo.model.game.enums.BadgeRuleType;
 import com.healthcare.kallo.model.game.enums.LeaderboardMetric;
 import com.healthcare.kallo.model.game.enums.PointSource;
 import com.healthcare.kallo.repository.admin.AdminAuditLogRepository;
@@ -116,10 +117,9 @@ class AdminGamificationIntegrationTest {
   @Test
   void migrationV6ConstraintsSeedDataAndAuthorizationAreEnforced() throws Exception {
     // 1. Seed badges intact
-    assertThat(badges.count()).isGreaterThanOrEqualTo(6);
-    assertThat(badges.findByCode("FIRST_LOG")).isPresent();
-    assertThat(badges.findByCode("WEIGHT_GOAL_REACHED")).isPresent();
-    assertThat(badges.findByCode("WEIGHT_GOAL_REACHED").orElseThrow().isActive()).isFalse();
+    assertThat(badges.count()).isGreaterThanOrEqualTo(5);
+    assertThat(badges.findByRuleTypeAndThreshold(BadgeRuleType.FIRST_LOG, 1)).isPresent();
+    assertThat(badges.findByRuleTypeAndThreshold(BadgeRuleType.STREAK_DAYS, 7)).isPresent();
 
     // 2. V6 indexes & constraints exist
     Integer idxUserBadges =
@@ -198,7 +198,6 @@ class AdminGamificationIntegrationTest {
                 .contentType(APPLICATION_JSON)
                 .content("""
                     {
-                      "code": "BAD_FIRST_LOG",
                       "name": "Bad First",
                       "description": "Invalid threshold",
                       "ruleType": "FIRST_LOG",
@@ -210,28 +209,8 @@ class AdminGamificationIntegrationTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
 
-    // G3: WEIGHT_GOAL_REACHED active -> 409 BADGE_RULE_NOT_SUPPORTED
-    mockMvc
-        .perform(
-            post("/api/admin/badges")
-                .header("Authorization", "Bearer " + adminToken)
-                .contentType(APPLICATION_JSON)
-                .content("""
-                    {
-                      "code": "GOAL_UNSUPPORTED_TEST",
-                      "name": "Goal Badge",
-                      "description": "Goal reached",
-                      "ruleType": "WEIGHT_GOAL_REACHED",
-                      "threshold": null,
-                      "points": 50,
-                      "active": true
-                    }
-                    """))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.error.code").value("BADGE_RULE_NOT_SUPPORTED"));
-
-    // G5: Create badge -> duplicate code returns 409 BADGE_CODE_EXISTS
-    String badgeCode = "CUP_" + Math.abs(System.nanoTime() % 100000);
+    // G5: Create badge without code
+    String badgeName = "Streak Cup " + Math.abs(System.nanoTime() % 100000);
     MvcResult createdBadgeRes =
         mockMvc
             .perform(
@@ -240,8 +219,7 @@ class AdminGamificationIntegrationTest {
                     .contentType(APPLICATION_JSON)
                     .content("""
                         {
-                          "code": "%s",
-                          "name": "Streak Cup",
+                          "name": "%s",
                           "description": "Reach a 14-day streak",
                           "iconKey": "cup",
                           "ruleType": "STREAK_DAYS",
@@ -249,35 +227,16 @@ class AdminGamificationIntegrationTest {
                           "points": 40,
                           "active": true
                         }
-                        """.formatted(badgeCode)))
+                        """.formatted(badgeName)))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.data.code").value(badgeCode))
+            .andExpect(jsonPath("$.data.name").value(badgeName))
             .andExpect(jsonPath("$.data.ruleSupported").value(true))
             .andReturn();
     JsonNode badgeNode = objectMapper.readTree(createdBadgeRes.getResponse().getContentAsString()).get("data");
     UUID badgeId = UUID.fromString(badgeNode.get("id").asText());
     int badgeVer = badgeNode.get("version").asInt();
 
-    mockMvc
-        .perform(
-            post("/api/admin/badges")
-                .header("Authorization", "Bearer " + adminToken)
-                .contentType(APPLICATION_JSON)
-                .content("""
-                    {
-                      "code": "%s",
-                      "name": "Duplicate Cup",
-                      "description": "Duplicate code",
-                      "ruleType": "STREAK_DAYS",
-                      "threshold": 14,
-                      "points": 40,
-                      "active": true
-                    }
-                    """.formatted(badgeCode)))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.error.code").value("BADGE_CODE_EXISTS"));
-
-    // PUT ignores code field if sent; no-op keeps version and creates no audit
+    // PUT no-op keeps version and creates no audit
     mockMvc
         .perform(
             put("/api/admin/badges/" + badgeId)
@@ -286,8 +245,7 @@ class AdminGamificationIntegrationTest {
                 .content("""
                     {
                       "version": %d,
-                      "code": "MUTATED_CODE",
-                      "name": "Streak Cup",
+                      "name": "%s",
                       "description": "Reach a 14-day streak",
                       "iconKey": "cup",
                       "ruleType": "STREAK_DAYS",
@@ -296,9 +254,9 @@ class AdminGamificationIntegrationTest {
                       "active": true,
                       "sortOrder": %d
                     }
-                    """.formatted(badgeVer, badgeNode.get("sortOrder").asInt())))
+                    """.formatted(badgeVer, badgeName, badgeNode.get("sortOrder").asInt())))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.code").value(badgeCode))
+        .andExpect(jsonPath("$.data.name").value(badgeName))
         .andExpect(jsonPath("$.data.version").value(badgeVer));
 
     // Stale version -> 409 VERSION_CONFLICT
@@ -364,18 +322,18 @@ class AdminGamificationIntegrationTest {
     mockMvc
         .perform(get("/api/badges").header("Authorization", "Bearer " + earnerToken))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data[?(@.code=='" + badgeCode + "')].earned").value(org.hamcrest.Matchers.contains(true)));
+        .andExpect(jsonPath("$.data[?(@.id=='" + badgeId + "')].earned").value(org.hamcrest.Matchers.contains(true)));
     mockMvc
         .perform(get("/api/badges").header("Authorization", "Bearer " + outsiderToken))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data[?(@.code=='" + badgeCode + "')]").isEmpty());
+        .andExpect(jsonPath("$.data[?(@.id=='" + badgeId + "')]").isEmpty());
 
     // Verify audit entries exist
     mockMvc
         .perform(
             get("/api/admin/audit-logs")
                 .header("Authorization", "Bearer " + adminToken)
-                .param("targetKey", badgeCode))
+                .param("targetKey", badgeName))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.items.length()").value(2));
   }
@@ -387,7 +345,7 @@ class AdminGamificationIntegrationTest {
     User disabledHolder = createUser("disabled-" + System.nanoTime() + "@example.com", Role.USER, UserStatus.DISABLED);
     String adminToken = tokenService.issue(admin).accessToken();
 
-    Badge statBadge = badges.findByCode("FIRST_LOG").orElseThrow();
+    Badge statBadge = badges.findByRuleTypeAndThreshold(BadgeRuleType.FIRST_LOG, 1).orElseThrow();
     long activeBefore = userBadges.countByBadgeIdAndUserStatus(statBadge.getId(), UserStatus.ACTIVE);
     assertThat(userBadges.insertIfAbsent(u1.getId(), statBadge.getId())).isEqualTo(1);
     assertThat(userBadges.insertIfAbsent(disabledHolder.getId(), statBadge.getId())).isEqualTo(1);
@@ -561,6 +519,8 @@ class AdminGamificationIntegrationTest {
     LocalDate grantFrom = todayVn.minusDays(6);
     LocalDate grantTo = todayVn;
 
+    UUID streak7Id = badges.findByRuleTypeAndThreshold(BadgeRuleType.STREAK_DAYS, 7).orElseThrow().getId();
+
     mockMvc
         .perform(
             post("/api/admin/users/" + target.getId() + "/game/streak-adjustments/preview")
@@ -573,7 +533,7 @@ class AdminGamificationIntegrationTest {
         .andExpect(jsonPath("$.data.changed").value(true))
         .andExpect(jsonPath("$.data.after.current").value(7))
         .andExpect(jsonPath("$.data.after.longest").value(7))
-        .andExpect(jsonPath("$.data.badgesWouldBeGranted[?(@.code=='STREAK_7')]").isNotEmpty());
+        .andExpect(jsonPath("$.data.badgesWouldBeGranted[?(@.id=='" + streak7Id + "')]").isNotEmpty());
 
     UUID streakReqId = UUID.randomUUID();
     mockMvc
@@ -594,7 +554,7 @@ class AdminGamificationIntegrationTest {
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.data.changed").value(true))
         .andExpect(jsonPath("$.data.after.current").value(7))
-        .andExpect(jsonPath("$.data.badgesGranted[?(@.code=='STREAK_7')]").isNotEmpty());
+        .andExpect(jsonPath("$.data.badgesGranted[?(@.id=='" + streak7Id + "')]").isNotEmpty());
 
     // Durable across async recompute, nightly job, and hourly expiry reset job!
     streakService.recompute(target.getId());
