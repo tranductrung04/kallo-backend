@@ -147,6 +147,14 @@ public class AuthServiceImpl implements AuthService {
           if (user.getStatus() == UserStatus.DISABLED) {
             throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
           }
+          if ((user.getAvatarUrl() == null || user.getAvatarUrl().isBlank())
+              && claims.picture() != null
+              && !claims.picture().isBlank()) {
+            String picture = claims.picture().trim();
+            if (picture.length() <= 500) {
+              user.setAvatarUrl(picture);
+            }
+          }
           user = users.saveAndFlush(user);
           gameSettings.getOrCreate(user.getId());
           return response(user, tokens.issue(user, deviceInfo), isNewUser);
