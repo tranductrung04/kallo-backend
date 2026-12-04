@@ -11,6 +11,7 @@ import com.healthcare.kallo.dto.response.game.FriendResponse;
 import com.healthcare.kallo.dto.response.game.Relationship;
 import com.healthcare.kallo.dto.response.game.UserSummaryResponse;
 import com.healthcare.kallo.model.auth.User;
+import com.healthcare.kallo.model.auth.enums.Role;
 import com.healthcare.kallo.model.auth.enums.UserStatus;
 import com.healthcare.kallo.model.game.Friendship;
 import com.healthcare.kallo.model.game.enums.FriendshipStatus;
@@ -61,7 +62,7 @@ public class FriendServiceImpl implements com.healthcare.kallo.service.game.Frie
     User target = request.userId() == null
         ? settingsUser(userId, request.friendCode()) : user(request.userId());
     if (userId.equals(target.getId())) throw new BusinessException(ErrorCode.CANNOT_FRIEND_SELF);
-    if (target.getStatus() != UserStatus.ACTIVE || !target.isEmailVerified())
+    if (target.getStatus() != UserStatus.ACTIVE || !target.isEmailVerified() || target.getRole() == Role.ADMIN)
       throw new BusinessException(ErrorCode.NOT_FOUND);
     Friendship friendship = friendships.findBetweenForUpdate(userId, target.getId()).orElse(null);
     Instant now = Instant.now(clock);
