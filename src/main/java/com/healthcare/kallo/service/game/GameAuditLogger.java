@@ -18,10 +18,6 @@ public class GameAuditLogger {
     write(action, userId, badgeId, null);
   }
 
-  public void challenge(String action, UUID userId, UUID challengeId) {
-    write(action, userId, challengeId, null);
-  }
-
   public void websocket(String action, UUID userId, String sessionId, String reason) {
     log.atInfo().addKeyValue("event", action).addKeyValue("userId", userId)
         .addKeyValue("sessionId", sessionId).addKeyValue("reason", reason)

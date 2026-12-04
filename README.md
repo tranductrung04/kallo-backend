@@ -45,7 +45,7 @@ Repository này chứa **Backend chính** (Spring Boot). Các thành phần khá
 - **Kế hoạch bữa ăn & trợ lý AI:** gợi ý thực đơn cá nhân hoá theo calo/dị ứng/ngân sách, chatbot tư vấn dinh dưỡng.
 - **Vận động & chỉ số cơ thể:** nhật ký tập luyện, đồng bộ Google Fit, lịch sử cân nặng, nước uống.
 - **Báo cáo & thống kê:** dashboard, biểu đồ calo/macro/cân nặng theo ngày/tuần/tháng, dự đoán xu hướng cân nặng.
-- **Streak & động lực:** chuỗi ngày, thử thách, huy hiệu, kết bạn, bảng xếp hạng thời gian thực (WebSocket).
+- **Streak & động lực:** chuỗi ngày, huy hiệu, kết bạn, bảng xếp hạng thời gian thực (WebSocket).
 - **Tiện ích:** thông báo đẩy (FCM), nhắc nhở thông minh, hỗ trợ đồng bộ khi offline.
 
 ## Kiến trúc hệ thống

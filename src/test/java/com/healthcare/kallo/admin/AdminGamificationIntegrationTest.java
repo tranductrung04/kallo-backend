@@ -15,22 +15,16 @@ import com.healthcare.kallo.model.auth.enums.AuthProvider;
 import com.healthcare.kallo.model.auth.enums.Role;
 import com.healthcare.kallo.model.auth.enums.UserStatus;
 import com.healthcare.kallo.model.game.Badge;
-import com.healthcare.kallo.model.game.Challenge;
-import com.healthcare.kallo.model.game.UserChallenge;
-import com.healthcare.kallo.model.game.enums.ChallengeMetric;
-import com.healthcare.kallo.model.game.enums.ChallengeStatus;
 import com.healthcare.kallo.model.game.enums.LeaderboardMetric;
 import com.healthcare.kallo.model.game.enums.PointSource;
 import com.healthcare.kallo.repository.admin.AdminAuditLogRepository;
 import com.healthcare.kallo.repository.auth.UserRepository;
 import com.healthcare.kallo.repository.game.BadgeRepository;
-import com.healthcare.kallo.repository.game.ChallengeRepository;
 import com.healthcare.kallo.repository.game.GameAdjustmentRepository;
 import com.healthcare.kallo.repository.game.PointTransactionRepository;
 import com.healthcare.kallo.repository.game.StreakDayOverrideRepository;
 import com.healthcare.kallo.repository.game.StreakRepository;
 import com.healthcare.kallo.repository.game.UserBadgeRepository;
-import com.healthcare.kallo.repository.game.UserChallengeRepository;
 import com.healthcare.kallo.service.auth.EmailService;
 import com.healthcare.kallo.service.auth.GoogleTokenVerifier;
 import com.healthcare.kallo.service.auth.StorageService;
@@ -100,8 +94,6 @@ class AdminGamificationIntegrationTest {
   @Autowired UserRepository users;
   @Autowired BadgeRepository badges;
   @Autowired UserBadgeRepository userBadges;
-  @Autowired ChallengeRepository challenges;
-  @Autowired UserChallengeRepository userChallenges;
   @Autowired PointTransactionRepository pointTransactions;
   @Autowired StreakRepository streaks;
   @Autowired StreakDayOverrideRepository streakOverrides;
@@ -124,7 +116,7 @@ class AdminGamificationIntegrationTest {
   @Test
   void migrationV6ConstraintsSeedDataAndAuthorizationAreEnforced() throws Exception {
     // 1. Seed badges intact
-    assertThat(badges.count()).isGreaterThanOrEqualTo(8);
+    assertThat(badges.count()).isGreaterThanOrEqualTo(6);
     assertThat(badges.findByCode("FIRST_LOG")).isPresent();
     assertThat(badges.findByCode("WEIGHT_GOAL_REACHED")).isPresent();
     assertThat(badges.findByCode("WEIGHT_GOAL_REACHED").orElseThrow().isActive()).isFalse();
@@ -177,7 +169,6 @@ class AdminGamificationIntegrationTest {
     for (String path :
         List.of(
             "/api/admin/badges",
-            "/api/admin/challenges",
             "/api/admin/gamification/overview",
             "/api/admin/users/" + dbUser.getId() + "/game")) {
       mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
@@ -191,7 +182,7 @@ class AdminGamificationIntegrationTest {
   }
 
   @Test
-  void gm01BadgesChallengesLocksVersionConflictAndG4ToG8Work() throws Exception {
+  void gm01BadgesLocksVersionConflictAndG4ToG6Work() throws Exception {
     User admin = createUser("gm-adm-01-" + System.nanoTime() + "@example.com", Role.ADMIN, UserStatus.ACTIVE);
     User earner = createUser("gm-usr-01-" + System.nanoTime() + "@example.com", Role.USER, UserStatus.ACTIVE);
     User outsider = createUser("gm-usr-02-" + System.nanoTime() + "@example.com", Role.USER, UserStatus.ACTIVE);
@@ -239,7 +230,7 @@ class AdminGamificationIntegrationTest {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.error.code").value("BADGE_RULE_NOT_SUPPORTED"));
 
-    // G5: Create CHALLENGE badge -> duplicate code returns 409 BADGE_CODE_EXISTS
+    // G5: Create badge -> duplicate code returns 409 BADGE_CODE_EXISTS
     String badgeCode = "CUP_" + Math.abs(System.nanoTime() % 100000);
     MvcResult createdBadgeRes =
         mockMvc
@@ -250,11 +241,11 @@ class AdminGamificationIntegrationTest {
                     .content("""
                         {
                           "code": "%s",
-                          "name": "Challenge Cup",
-                          "description": "Win a challenge",
+                          "name": "Streak Cup",
+                          "description": "Reach a 14-day streak",
                           "iconKey": "cup",
-                          "ruleType": "CHALLENGE",
-                          "threshold": null,
+                          "ruleType": "STREAK_DAYS",
+                          "threshold": 14,
                           "points": 40,
                           "active": true
                         }
@@ -277,8 +268,8 @@ class AdminGamificationIntegrationTest {
                       "code": "%s",
                       "name": "Duplicate Cup",
                       "description": "Duplicate code",
-                      "ruleType": "CHALLENGE",
-                      "threshold": null,
+                      "ruleType": "STREAK_DAYS",
+                      "threshold": 14,
                       "points": 40,
                       "active": true
                     }
@@ -296,11 +287,11 @@ class AdminGamificationIntegrationTest {
                     {
                       "version": %d,
                       "code": "MUTATED_CODE",
-                      "name": "Challenge Cup",
-                      "description": "Win a challenge",
+                      "name": "Streak Cup",
+                      "description": "Reach a 14-day streak",
                       "iconKey": "cup",
-                      "ruleType": "CHALLENGE",
-                      "threshold": null,
+                      "ruleType": "STREAK_DAYS",
+                      "threshold": 14,
                       "points": 40,
                       "active": true,
                       "sortOrder": %d
@@ -320,10 +311,10 @@ class AdminGamificationIntegrationTest {
                     {
                       "version": 999,
                       "name": "Updated Cup",
-                      "description": "Win a challenge",
+                      "description": "Reach a 14-day streak",
                       "iconKey": "cup",
-                      "ruleType": "CHALLENGE",
-                      "threshold": null,
+                      "ruleType": "STREAK_DAYS",
+                      "threshold": 14,
                       "points": 40,
                       "active": true,
                       "sortOrder": 10
@@ -332,56 +323,7 @@ class AdminGamificationIntegrationTest {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.error.code").value("VERSION_CONFLICT"));
 
-    // Create challenge linked to badge
-    LocalDate todayVn = LocalDate.now(VN_ZONE);
-    MvcResult createdChalRes =
-        mockMvc
-            .perform(
-                post("/api/admin/challenges")
-                    .header("Authorization", "Bearer " + adminToken)
-                    .contentType(APPLICATION_JSON)
-                    .content("""
-                        {
-                          "title": "Water Week Test",
-                          "description": "Drink daily",
-                          "metric": "WATER_GOAL_DAYS",
-                          "targetValue": 3,
-                          "startDate": "%s",
-                          "endDate": "%s",
-                          "pointsReward": 25,
-                          "badgeId": "%s",
-                          "active": true
-                        }
-                        """.formatted(todayVn.minusDays(5), todayVn.plusDays(5), badgeId)))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.data.state").value("ONGOING"))
-            .andExpect(jsonPath("$.data.target").value(3))
-            .andExpect(jsonPath("$.data.targetValue").value(3))
-            .andReturn();
-    JsonNode chalNode = objectMapper.readTree(createdChalRes.getResponse().getContentAsString()).get("data");
-    UUID challengeId = UUID.fromString(chalNode.get("id").asText());
-    int chalVer = chalNode.get("version").asInt();
-
-    // G7: Cannot deactivate badge linked to active challenge
-    mockMvc
-        .perform(
-            post("/api/admin/badges/" + badgeId + "/deactivate")
-                .header("Authorization", "Bearer " + adminToken)
-                .contentType(APPLICATION_JSON)
-                .content("""
-                    { "version": %d, "reason": "Try disable linked badge" }
-                    """.formatted(badgeVer)))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.error.code").value("BADGE_LINKED_TO_ACTIVE_CHALLENGE"))
-        .andExpect(jsonPath("$.error.details.challenges[0].id").value(challengeId.toString()));
-
-    // Earner joins challenge and grants badge + tests locks
-    when(dailyProgressProvider.findRange(any(), any(), any())).thenReturn(List.of());
-    mockMvc
-        .perform(
-            post("/api/challenges/" + challengeId + "/join")
-                .header("Authorization", "Bearer " + earnerToken))
-        .andExpect(status().isCreated());
+    // Grant badge to earner and verify rule lock
     assertThat(badgeService.grant(earner.getId(), badgeId)).isTrue();
 
     // Locked rule edit on earned badge -> 409 BADGE_LOCKED
@@ -393,8 +335,8 @@ class AdminGamificationIntegrationTest {
                 .content("""
                     {
                       "version": %d,
-                      "name": "Challenge Cup",
-                      "description": "Win a challenge",
+                      "name": "Streak Cup",
+                      "description": "Reach a 14-day streak",
                       "ruleType": "STREAK_DAYS",
                       "threshold": 5,
                       "points": 40,
@@ -406,65 +348,7 @@ class AdminGamificationIntegrationTest {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.error.code").value("BADGE_LOCKED"));
 
-    // Locked metric/dates on challenge with participants
-    mockMvc
-        .perform(
-            put("/api/admin/challenges/" + challengeId)
-                .header("Authorization", "Bearer " + adminToken)
-                .contentType(APPLICATION_JSON)
-                .content("""
-                    {
-                      "version": %d,
-                      "title": "Water Week Test",
-                      "description": "Drink daily",
-                      "metric": "LOG_DAYS",
-                      "targetValue": 3,
-                      "startDate": "%s",
-                      "endDate": "%s",
-                      "pointsReward": 25,
-                      "badgeId": "%s",
-                      "active": true,
-                      "reason": "Change metric"
-                    }
-                    """.formatted(chalVer, todayVn.minusDays(2), todayVn.plusDays(5), badgeId)))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.error.code").value("CHALLENGE_LOCKED"));
-
-    mockMvc
-        .perform(
-            put("/api/admin/challenges/" + challengeId)
-                .header("Authorization", "Bearer " + adminToken)
-                .contentType(APPLICATION_JSON)
-                .content("""
-                    {
-                      "version": %d,
-                      "title": "Water Week Test",
-                      "description": "Drink daily",
-                      "metric": "WATER_GOAL_DAYS",
-                      "targetValue": 3,
-                      "startDate": "%s",
-                      "endDate": "%s",
-                      "pointsReward": 25,
-                      "badgeId": "%s",
-                      "active": true,
-                      "reason": "Shorten past today"
-                    }
-                    """.formatted(chalVer, todayVn.minusDays(5), todayVn.minusDays(1), badgeId)))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.error.code").value("CHALLENGE_DATES_LOCKED"));
-
-    // Deactivate challenge -> then deactivate badge -> verify G6 and G8!
-    mockMvc
-        .perform(
-            post("/api/admin/challenges/" + challengeId + "/deactivate")
-                .header("Authorization", "Bearer " + adminToken)
-                .contentType(APPLICATION_JSON)
-                .content("""
-                    { "version": %d, "reason": "Close challenge for new joins" }
-                    """.formatted(chalVer)))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.active").value(false));
-
+    // Deactivate badge -> verify G6
     mockMvc
         .perform(
             post("/api/admin/badges/" + badgeId + "/deactivate")
@@ -486,23 +370,6 @@ class AdminGamificationIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data[?(@.code=='" + badgeCode + "')]").isEmpty());
 
-    // G8: Enrolled user still sees & lists joined deactivated challenge; outsider gets 404 & cannot join
-    mockMvc
-        .perform(get("/api/challenges/" + challengeId).header("Authorization", "Bearer " + earnerToken))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.joined").value(true));
-    mockMvc
-        .perform(get("/api/challenges").param("status", "joined").header("Authorization", "Bearer " + earnerToken))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data[?(@.id=='" + challengeId + "')]").isNotEmpty());
-    mockMvc
-        .perform(get("/api/challenges/" + challengeId).header("Authorization", "Bearer " + outsiderToken))
-        .andExpect(status().isNotFound());
-    mockMvc
-        .perform(post("/api/challenges/" + challengeId + "/join").header("Authorization", "Bearer " + outsiderToken))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.error.code").value("CHALLENGE_NOT_JOINABLE"));
-
     // Verify audit entries exist
     mockMvc
         .perform(
@@ -517,7 +384,6 @@ class AdminGamificationIntegrationTest {
   void gm02StatsMetricsTimezoneAndPrivacyAreAccurate() throws Exception {
     User admin = createUser("gm-adm-02-" + System.nanoTime() + "@example.com", Role.ADMIN, UserStatus.ACTIVE);
     User u1 = createUser("alpha-" + System.nanoTime() + "@example.com", Role.USER, UserStatus.ACTIVE);
-    User u2 = createUser("beta-" + System.nanoTime() + "@example.com", Role.USER, UserStatus.ACTIVE);
     User disabledHolder = createUser("disabled-" + System.nanoTime() + "@example.com", Role.USER, UserStatus.DISABLED);
     String adminToken = tokenService.issue(admin).accessToken();
 
@@ -530,60 +396,6 @@ class AdminGamificationIntegrationTest {
     pointService.award(u1.getId(), PointSource.BADGE, statBadge.getId(), 99);
 
     LocalDate todayVn = LocalDate.now(VN_ZONE);
-    // Challenge ended yesterday -> ACTIVE participants are pendingExpiry!
-    Challenge c = new Challenge();
-    c.setTitle("Ended Metric Stats " + System.nanoTime());
-    c.setDescription("Stats check");
-    c.setMetric(ChallengeMetric.WATER_GOAL_DAYS);
-    c.setTargetValue(10);
-    c.setStartDate(todayVn.minusDays(10));
-    c.setEndDate(todayVn.minusDays(1));
-    c.setPointsReward(50);
-    c.setActive(true);
-    Challenge savedC = challenges.saveAndFlush(c);
-
-    // Participant 1: COMPLETED (joined 23:30 UTC yesterday -> falls on todayVn in Asia/Ho_Chi_Minh!)
-    UserChallenge p1 = new UserChallenge();
-    p1.setUser(u1);
-    p1.setChallenge(savedC);
-    p1.setStatus(ChallengeStatus.COMPLETED);
-    p1.setProgress(10);
-    p1.setJoinedLocalDate(todayVn.minusDays(3));
-    p1.setCompletedAt(Instant.now());
-    UserChallenge savedP1 = userChallenges.saveAndFlush(p1);
-    Instant joinedUtcCross = todayVn.minusDays(1).atTime(23, 30).atZone(ZoneId.of("UTC")).toInstant();
-    jdbc.update(
-        "UPDATE user_challenges SET joined_at = ?, completed_at = ? WHERE id = ?",
-        java.sql.Timestamp.from(joinedUtcCross),
-        java.sql.Timestamp.from(joinedUtcCross.plusSeconds(7200)),
-        savedP1.getId());
-
-    // Participant 2: ACTIVE with 50% progress (5/10), pendingExpiry, joined yesterday VN
-    UserChallenge p2 = new UserChallenge();
-    p2.setUser(u2);
-    p2.setChallenge(savedC);
-    p2.setStatus(ChallengeStatus.ACTIVE);
-    p2.setProgress(5);
-    p2.setJoinedLocalDate(todayVn.minusDays(2));
-    UserChallenge savedP2 = userChallenges.saveAndFlush(p2);
-
-    // Participant 3: EXPIRED, joined yesterday VN
-    UserChallenge p3 = new UserChallenge();
-    p3.setUser(disabledHolder);
-    p3.setChallenge(savedC);
-    p3.setStatus(ChallengeStatus.EXPIRED);
-    p3.setProgress(2);
-    p3.setJoinedLocalDate(todayVn.minusDays(4));
-    UserChallenge savedP3 = userChallenges.saveAndFlush(p3);
-
-    Instant joinedYesterdayVn = todayVn.minusDays(1).atTime(10, 0).atZone(VN_ZONE).toInstant();
-    jdbc.update(
-        "UPDATE user_challenges SET joined_at = ? WHERE id IN (?, ?)",
-        java.sql.Timestamp.from(joinedYesterdayVn),
-        savedP2.getId(),
-        savedP3.getId());
-
-    pointService.award(u1.getId(), PointSource.CHALLENGE, savedC.getId(), 50);
 
     // Overview
     mockMvc
@@ -636,32 +448,6 @@ class AdminGamificationIntegrationTest {
         .andExpect(jsonPath("$.data.items.length()").value(1))
         .andExpect(jsonPath("$.data.items[0].email").value(u1.getEmail()))
         .andExpect(jsonPath("$.data.items[0].heightCm").doesNotExist());
-
-    // Challenge stats: 1 COMPLETED, 1 ACTIVE (pendingExpiry, 50-74 bucket), 1 EXPIRED -> 1/3=0.3333, finished=1/2=0.5
-    mockMvc
-        .perform(
-            get("/api/admin/challenges/" + savedC.getId() + "/stats")
-                .param("days", "7")
-                .header("Authorization", "Bearer " + adminToken))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.participants").value(3))
-        .andExpect(jsonPath("$.data.pendingExpiry").value(1))
-        .andExpect(jsonPath("$.data.completionRate").value(0.3333))
-        .andExpect(jsonPath("$.data.finishedCompletionRate").value(0.5))
-        .andExpect(jsonPath("$.data.avgHoursToComplete").value(2.0))
-        .andExpect(jsonPath("$.data.activeProgressBuckets['50-74']").value(1))
-        .andExpect(jsonPath("$.data.pointsAwarded").value(50))
-        .andExpect(jsonPath("$.data.joinsByDay[?(@.date=='" + todayVn + "')].count").value(org.hamcrest.Matchers.contains(1)));
-
-    // Participants sorted by progress desc
-    mockMvc
-        .perform(
-            get("/api/admin/challenges/" + savedC.getId() + "/participants")
-                .param("sort", "progress,desc")
-                .header("Authorization", "Bearer " + adminToken))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.items[0].progress").value(10))
-        .andExpect(jsonPath("$.data.items[1].progress").value(5));
   }
 
   @Test

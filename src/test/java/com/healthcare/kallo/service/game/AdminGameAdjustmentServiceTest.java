@@ -83,7 +83,6 @@ class AdminGameAdjustmentServiceTest {
             base.leaderboard(),
             base.friend(),
             base.search(),
-            base.challenge(),
             base.ws(),
             new GameProperties.Admin(1000, enabled));
     return new AdminGameAdjustmentService(

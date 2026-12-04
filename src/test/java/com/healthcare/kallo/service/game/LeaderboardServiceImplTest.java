@@ -48,7 +48,7 @@ class LeaderboardServiceImplTest {
     GameProperties properties = defaults();
     properties = new GameProperties(properties.dailyGoal(), properties.streak(),
         new GameProperties.Leaderboard(properties.leaderboard().zone(), false, Duration.ofMillis(1)),
-        properties.friend(), properties.search(), properties.challenge(), properties.ws(), properties.admin());
+        properties.friend(), properties.search(), properties.ws(), properties.admin());
     service = new LeaderboardServiceImpl(friendships, users, settings, streaks, points, progress, storage,
         properties, Clock.fixed(Instant.parse("2026-11-16T03:00:00Z"), ZoneId.of("UTC")),
         new UserDayResolver(Clock.fixed(Instant.parse("2026-11-16T03:00:00Z"), ZoneId.of("UTC"))));

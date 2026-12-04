@@ -14,7 +14,6 @@ import com.healthcare.kallo.repository.game.BadgeRepository;
 import com.healthcare.kallo.repository.game.FriendshipRepository;
 import com.healthcare.kallo.repository.game.StreakRepository;
 import com.healthcare.kallo.repository.game.UserBadgeRepository;
-import com.healthcare.kallo.repository.game.UserChallengeRepository;
 import com.healthcare.kallo.service.game.BadgeRule;
 import com.healthcare.kallo.service.game.GameAuditLogger;
 import com.healthcare.kallo.service.game.BadgeRuleContext;
@@ -42,7 +41,6 @@ public class BadgeServiceImpl implements BadgeService {
   private final UserRepository users;
   private final StreakRepository streaks;
   private final FriendshipRepository friendships;
-  private final UserChallengeRepository userChallenges;
   private final DailyProgressProvider progress;
   private final UserDayResolver days;
   private final GameProperties properties;
@@ -52,7 +50,7 @@ public class BadgeServiceImpl implements BadgeService {
 
   public BadgeServiceImpl(BadgeRepository badges, UserBadgeRepository userBadges, PointService points,
       UserRepository users, StreakRepository streaks, FriendshipRepository friendships,
-      UserChallengeRepository userChallenges, DailyProgressProvider progress, UserDayResolver days,
+      DailyProgressProvider progress, UserDayResolver days,
       GameProperties properties, ApplicationEventPublisher events, GameAuditLogger audit, List<BadgeRule> rules) {
     this.badges = badges;
     this.userBadges = userBadges;
@@ -60,7 +58,6 @@ public class BadgeServiceImpl implements BadgeService {
     this.users = users;
     this.streaks = streaks;
     this.friendships = friendships;
-    this.userChallenges = userChallenges;
     this.progress = progress;
     this.days = days;
     this.properties = properties;
@@ -128,7 +125,6 @@ public class BadgeServiceImpl implements BadgeService {
         .anyMatch(value -> value != null && value.mealsLogged() > 0);
     return new BadgeRuleContext(userId, streak == null ? 0 : streak.getLongestStreak(), firstLog && hasLog,
         friendships.countAcceptedByUserId(userId),
-        userChallenges.countByUserIdAndStatus(userId, com.healthcare.kallo.model.game.enums.ChallengeStatus.COMPLETED),
         false);
   }
 

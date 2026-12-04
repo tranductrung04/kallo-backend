@@ -16,17 +16,11 @@ import com.healthcare.kallo.dto.request.game.UpdateBadgeRequest;
 import com.healthcare.kallo.dto.response.game.AdminBadgeResponse;
 import com.healthcare.kallo.model.admin.enums.AdminAction;
 import com.healthcare.kallo.model.game.Badge;
-import com.healthcare.kallo.model.game.Challenge;
 import com.healthcare.kallo.model.game.enums.BadgeRuleType;
 import com.healthcare.kallo.repository.game.BadgeRepository;
-import com.healthcare.kallo.repository.game.ChallengeRepository;
 import com.healthcare.kallo.repository.game.UserBadgeRepository;
 import com.healthcare.kallo.service.admin.AdminAuditService;
 import com.healthcare.kallo.service.game.impl.AdminBadgeServiceImpl;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,12 +28,9 @@ import org.junit.jupiter.api.Test;
 
 class AdminBadgeServiceImplTest {
   private static final UUID ACTOR_ID = UUID.randomUUID();
-  private static final Clock FIXED_CLOCK =
-      Clock.fixed(Instant.parse("2026-11-30T05:00:00Z"), ZoneOffset.UTC);
 
   private BadgeRepository badges;
   private UserBadgeRepository userBadges;
-  private ChallengeRepository challenges;
   private AdminAuditService auditService;
   private AdminBadgeServiceImpl service;
 
@@ -47,9 +38,8 @@ class AdminBadgeServiceImplTest {
   void setUp() {
     badges = mock(BadgeRepository.class);
     userBadges = mock(UserBadgeRepository.class);
-    challenges = mock(ChallengeRepository.class);
     auditService = mock(AdminAuditService.class);
-    service = new AdminBadgeServiceImpl(badges, userBadges, challenges, auditService, FIXED_CLOCK);
+    service = new AdminBadgeServiceImpl(badges, userBadges, auditService);
   }
 
   @Test
@@ -155,9 +145,9 @@ class AdminBadgeServiceImplTest {
   }
 
   @Test
-  void g7BlocksDeactivatingBadgeLinkedToActiveChallengeAndIdempotentStatusSkipsAudit() {
+  void idempotentStatusSkipsAudit() {
     UUID id = UUID.randomUUID();
-    Badge badge = badge(id, "SPRING_CUP", BadgeRuleType.CHALLENGE, null, true, 1);
+    Badge badge = badge(id, "SPRING_CUP", BadgeRuleType.STREAK_DAYS, 7, true, 1);
     when(badges.findById(id)).thenReturn(Optional.of(badge));
 
     AdminBadgeResponse alreadyActive =
@@ -165,25 +155,6 @@ class AdminBadgeServiceImplTest {
             ACTOR_ID, id, new AdminGameVersionedReasonRequest(1, "Already active"), "127.0.0.1");
     assertThat(alreadyActive.active()).isTrue();
     verify(auditService, never()).record(any(), any(), any(), any(), any(), any(), any(), any());
-
-    Challenge activeChallenge = new Challenge();
-    activeChallenge.setId(UUID.randomUUID());
-    activeChallenge.setTitle("Spring Challenge");
-    when(challenges.findActiveLinkedToBadge(any(), any())).thenReturn(List.of(activeChallenge));
-
-    assertThatThrownBy(
-            () ->
-                service.deactivate(
-                    ACTOR_ID,
-                    id,
-                    new AdminGameVersionedReasonRequest(1, "Disable linked badge"),
-                    "127.0.0.1"))
-        .isInstanceOfSatisfying(
-            BusinessException.class,
-            ex -> {
-              assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.BADGE_LINKED_TO_ACTIVE_CHALLENGE);
-              assertThat(ex.getDetails()).isNotNull();
-            });
   }
 
   private static Badge badge(

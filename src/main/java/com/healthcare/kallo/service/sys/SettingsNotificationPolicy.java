@@ -25,7 +25,7 @@ public class SettingsNotificationPolicy implements NotificationPolicy {
       case WATER_REMINDER -> settings.isWaterReminderEnabled();
       case MEAL_REMINDER -> settings.isMealReminderEnabled();
       case CALORIE_OVER -> settings.isCalorieAlertEnabled();
-      case BADGE_EARNED, FRIEND_REQUEST, FRIEND_OVERTAKE, CHALLENGE_EXPIRING, CHALLENGE_COMPLETED ->
+      case BADGE_EARNED, FRIEND_REQUEST, FRIEND_OVERTAKE ->
           settings.isSocialEnabled();
       case CHAT_REPLY -> settings.isChatReplyEnabled();
       case FOOD_SUBMISSION_APPROVED, FOOD_SUBMISSION_REJECTED, SYSTEM -> true;

@@ -7,5 +7,4 @@ public record BadgeRuleContext(
     int longestStreak,
     boolean firstLog,
     long friendsCount,
-    long challengesCompleted,
     boolean weightGoalReached) {}

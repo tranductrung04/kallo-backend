@@ -27,14 +27,14 @@ public final class BadgeRuleCatalog {
               Map.of("threshold", "FIRST_LOG requires threshold equal to 1"));
         }
       }
-      case STREAK_DAYS, FRIENDS_COUNT, CHALLENGES_COMPLETED -> {
+      case STREAK_DAYS, FRIENDS_COUNT -> {
         if (threshold == null || threshold < 1 || threshold > MAX_THRESHOLD) {
           throw new BusinessException(
               ErrorCode.VALIDATION_ERROR,
               Map.of("threshold", "threshold must be between 1 and " + MAX_THRESHOLD));
         }
       }
-      case WEIGHT_GOAL_REACHED, CHALLENGE -> {
+      case WEIGHT_GOAL_REACHED -> {
         if (threshold != null) {
           throw new BusinessException(
               ErrorCode.VALIDATION_ERROR,

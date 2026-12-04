@@ -15,7 +15,6 @@ import com.healthcare.kallo.repository.game.BadgeRepository;
 import com.healthcare.kallo.repository.game.FriendshipRepository;
 import com.healthcare.kallo.repository.game.StreakRepository;
 import com.healthcare.kallo.repository.game.UserBadgeRepository;
-import com.healthcare.kallo.repository.game.UserChallengeRepository;
 import com.healthcare.kallo.service.game.impl.BadgeServiceImpl;
 import com.healthcare.kallo.service.game.impl.StreakDaysRule;
 import java.time.Instant;
@@ -37,7 +36,6 @@ class BadgeServiceImplTest {
             mock(UserRepository.class),
             mock(StreakRepository.class),
             mock(FriendshipRepository.class),
-            mock(UserChallengeRepository.class),
             mock(DailyProgressProvider.class),
             mock(UserDayResolver.class),
             GamePropertiesFixture.defaults(),

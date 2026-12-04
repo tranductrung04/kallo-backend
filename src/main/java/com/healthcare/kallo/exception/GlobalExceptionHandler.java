@@ -259,7 +259,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         || message.contains("chk_badges_rule_type")
         || message.contains("chk_badges_threshold")
         || message.contains("chk_point_transactions_points")
-        || message.contains("chk_challenges_dates")
         || message.contains("chk_notification_templates_code")) {
       return ResponseEntity.status(ErrorCode.VALIDATION_ERROR.status())
           .body(
