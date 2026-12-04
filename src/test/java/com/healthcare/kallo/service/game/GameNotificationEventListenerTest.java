@@ -5,7 +5,6 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 
 import com.healthcare.kallo.event.game.BadgeEarnedEvent;
-import com.healthcare.kallo.event.game.ChallengeCompletedEvent;
 import com.healthcare.kallo.event.game.FriendRequestAcceptedEvent;
 import com.healthcare.kallo.event.game.FriendRequestReceivedEvent;
 import com.healthcare.kallo.service.sys.RealtimePublisher;

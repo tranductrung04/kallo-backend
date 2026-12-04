@@ -14,8 +14,4 @@ public record AdminBadgeStatsResponse(
     Instant firstEarnedAt,
     Instant lastEarnedAt,
     long pointsAwarded,
-    List<AdminGameDailyCount> earnedByDay,
-    List<LinkedChallengeItem> linkedChallenges) {
-
-  public record LinkedChallengeItem(UUID id, String title) {}
-}
+    List<AdminGameDailyCount> earnedByDay) {}

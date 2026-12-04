@@ -6,11 +6,9 @@ import com.healthcare.kallo.controller.food.BarcodeController;
 import com.healthcare.kallo.controller.food.FoodController;
 import com.healthcare.kallo.controller.food.IngredientController;
 import com.healthcare.kallo.controller.game.AdminBadgeController;
-import com.healthcare.kallo.controller.game.AdminChallengeController;
 import com.healthcare.kallo.controller.game.AdminGameAdjustmentController;
 import com.healthcare.kallo.controller.game.AdminGameStatsController;
 import com.healthcare.kallo.controller.game.BadgeController;
-import com.healthcare.kallo.controller.game.ChallengeController;
 import com.healthcare.kallo.controller.game.FriendController;
 import com.healthcare.kallo.controller.game.GameSettingsController;
 import com.healthcare.kallo.controller.game.LeaderboardController;
@@ -100,10 +98,8 @@ class OpenApiSpecContractTest {
             FriendController.class,
             StreakController.class,
             BadgeController.class,
-            ChallengeController.class,
             LeaderboardController.class,
             AdminBadgeController.class,
-            AdminChallengeController.class,
             AdminGameStatsController.class,
             AdminGameAdjustmentController.class);
     Set<String> gameSpec = extractSpecEndpoints(loadSpec("game.yaml"));

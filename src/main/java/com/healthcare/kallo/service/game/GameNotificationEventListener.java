@@ -1,7 +1,6 @@
 package com.healthcare.kallo.service.game;
 
 import com.healthcare.kallo.event.game.BadgeEarnedEvent;
-import com.healthcare.kallo.event.game.ChallengeCompletedEvent;
 import com.healthcare.kallo.event.game.FriendRequestAcceptedEvent;
 import com.healthcare.kallo.event.game.FriendRequestReceivedEvent;
 import com.healthcare.kallo.service.sys.RealtimePublisher;
@@ -28,12 +27,6 @@ public class GameNotificationEventListener {
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void onBadge(BadgeEarnedEvent event) {
     safely(() -> notifier.badgeEarned(event));
-  }
-
-  @Async("gameTaskExecutor")
-  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-  public void onChallenge(ChallengeCompletedEvent event) {
-    safely(() -> notifier.challengeCompleted(event));
   }
 
   @Async("gameTaskExecutor")

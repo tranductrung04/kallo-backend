@@ -12,11 +12,9 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class GameEventListener {
   private static final Logger log = LoggerFactory.getLogger(GameEventListener.class);
   private final StreakService streaks;
-  private final ChallengeService challenges;
 
-  public GameEventListener(StreakService streaks, ChallengeService challenges) {
+  public GameEventListener(StreakService streaks) {
     this.streaks = streaks;
-    this.challenges = challenges;
   }
 
   @Async("gameTaskExecutor")
@@ -26,11 +24,6 @@ public class GameEventListener {
       streaks.recompute(event.userId());
     } catch (RuntimeException exception) {
       log.warn("GAME streak recompute failed for user {}", event.userId(), exception);
-    }
-    try {
-      challenges.refresh(event.userId(), event.localDate());
-    } catch (RuntimeException exception) {
-      log.warn("GAME challenge refresh failed for user {}", event.userId(), exception);
     }
   }
 }

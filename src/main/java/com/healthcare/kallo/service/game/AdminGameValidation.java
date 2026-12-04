@@ -2,8 +2,6 @@ package com.healthcare.kallo.service.game;
 
 import com.healthcare.kallo.common.BusinessException;
 import com.healthcare.kallo.common.ErrorCode;
-import com.healthcare.kallo.model.game.enums.ChallengeTimeState;
-import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -61,8 +59,6 @@ public final class AdminGameValidation {
           Map.entry("streak-30", "calendar"),
           Map.entry("streak-100", "crown"),
           Map.entry("first-friend", "users"),
-          Map.entry("challenger-1", "trophy"),
-          Map.entry("challenger-5", "badge-check"),
           Map.entry("weight-goal-reached", "target"),
           Map.entry("local_fire_department", "flame"),
           Map.entry("water_drop", "droplets"),
@@ -145,17 +141,6 @@ public final class AdminGameValidation {
       }
     }
     return Sort.by(new Sort.Order(direction, property), Sort.Order.asc(tieBreakerProperty));
-  }
-
-  public static ChallengeTimeState challengeState(
-      LocalDate startDate, LocalDate endDate, LocalDate today) {
-    if (startDate.isAfter(today)) {
-      return ChallengeTimeState.UPCOMING;
-    }
-    if (endDate.isBefore(today)) {
-      return ChallengeTimeState.ENDED;
-    }
-    return ChallengeTimeState.ONGOING;
   }
 
   public static Map<String, Object> diffMetadata(

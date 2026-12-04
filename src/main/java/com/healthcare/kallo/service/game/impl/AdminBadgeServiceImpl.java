@@ -7,22 +7,17 @@ import com.healthcare.kallo.dto.request.game.AdminGameVersionedReasonRequest;
 import com.healthcare.kallo.dto.request.game.CreateBadgeRequest;
 import com.healthcare.kallo.dto.request.game.UpdateBadgeRequest;
 import com.healthcare.kallo.dto.response.game.AdminBadgeResponse;
-import com.healthcare.kallo.dto.response.game.AdminBadgeResponse.LinkedChallenge;
 import com.healthcare.kallo.model.admin.enums.AdminAction;
 import com.healthcare.kallo.model.game.Badge;
-import com.healthcare.kallo.model.game.Challenge;
 import com.healthcare.kallo.model.game.enums.BadgeRuleType;
 import com.healthcare.kallo.repository.food.IngredientSpecifications;
 import com.healthcare.kallo.repository.game.BadgeRepository;
-import com.healthcare.kallo.repository.game.ChallengeRepository;
 import com.healthcare.kallo.repository.game.UserBadgeRepository;
 import com.healthcare.kallo.service.admin.AdminAuditService;
 import com.healthcare.kallo.service.game.AdminBadgeService;
 import com.healthcare.kallo.service.game.AdminGameValidation;
 import com.healthcare.kallo.service.game.BadgeRuleCatalog;
 import jakarta.persistence.criteria.Predicate;
-import java.time.Clock;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -48,21 +43,15 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
 
   private final BadgeRepository badges;
   private final UserBadgeRepository userBadges;
-  private final ChallengeRepository challenges;
   private final AdminAuditService auditService;
-  private final Clock clock;
 
   public AdminBadgeServiceImpl(
       BadgeRepository badges,
       UserBadgeRepository userBadges,
-      ChallengeRepository challenges,
-      AdminAuditService auditService,
-      Clock clock) {
+      AdminAuditService auditService) {
     this.badges = badges;
     this.userBadges = userBadges;
-    this.challenges = challenges;
     this.auditService = auditService;
-    this.clock = clock;
   }
 
   @Override
@@ -106,15 +95,9 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
 
     List<UUID> ids = result.getContent().stream().map(Badge::getId).toList();
     Map<UUID, Long> earnedMap = new HashMap<>();
-    Map<UUID, Long> linkedMap = new HashMap<>();
     if (!ids.isEmpty()) {
       for (Object[] row : userBadges.countEarnedByBadgeIds(ids)) {
         earnedMap.put((UUID) row[0], ((Number) row[1]).longValue());
-      }
-      if (includeStats) {
-        for (Object[] row : challenges.countLinkedByBadgeIds(ids)) {
-          linkedMap.put((UUID) row[0], ((Number) row[1]).longValue());
-        }
       }
     }
 
@@ -123,8 +106,7 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
             badge -> {
               long earnedCount = earnedMap.getOrDefault(badge.getId(), 0L);
               Long reportedEarned = includeStats ? earnedCount : null;
-              Long reportedLinked = includeStats ? linkedMap.getOrDefault(badge.getId(), 0L) : null;
-              return toResponse(badge, earnedCount > 0, reportedEarned, reportedLinked, null);
+              return toResponse(badge, earnedCount > 0, reportedEarned);
             }));
   }
 
@@ -132,7 +114,7 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
   @Transactional(readOnly = true)
   public AdminBadgeResponse getDetail(UUID badgeId) {
     Badge badge = findBadge(badgeId);
-    return toDetailResponse(badge, true);
+    return toDetailResponse(badge);
   }
 
   @Override
@@ -185,7 +167,7 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
         null,
         snapshot(saved),
         ipAddress);
-    return toResponse(saved, false, 0L, 0L, List.of());
+    return toResponse(saved, false, 0L);
   }
 
   @Override
@@ -216,9 +198,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
     }
 
     boolean activeChanged = badge.isActive() != targetActive;
-    if (activeChanged && !targetActive) {
-      ensureNoActiveLinkedChallenges(badgeId);
-    }
 
     boolean pointsChanged = badge.getPoints() != request.points();
     boolean otherChanged =
@@ -228,7 +207,7 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
             || badge.getSortOrder() != request.sortOrder();
 
     if (!ruleChanged && !pointsChanged && !activeChanged && !otherChanged) {
-      return toDetailResponse(badge, false);
+      return toDetailResponse(badge);
     }
 
     String normalizedReason = null;
@@ -263,7 +242,7 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
         normalizedReason,
         metadata,
         ipAddress);
-    return toDetailResponse(saved, false);
+    return toDetailResponse(saved);
   }
 
   @Override
@@ -291,14 +270,11 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
       throw new BusinessException(ErrorCode.VERSION_CONFLICT);
     }
     if (badge.isActive() == targetActive) {
-      return toDetailResponse(badge, false);
+      return toDetailResponse(badge);
     }
     String reason = AdminGameValidation.requireReason(request.reason());
     if (targetActive && !BadgeRuleCatalog.isSupported(badge.getRuleType())) {
       throw new BusinessException(ErrorCode.BADGE_RULE_NOT_SUPPORTED);
-    }
-    if (!targetActive) {
-      ensureNoActiveLinkedChallenges(badgeId);
     }
 
     boolean beforeActive = badge.isActive();
@@ -317,20 +293,7 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
         reason,
         metadata,
         ipAddress);
-    return toDetailResponse(saved, false);
-  }
-
-  private void ensureNoActiveLinkedChallenges(UUID badgeId) {
-    LocalDate today = LocalDate.now(clock.withZone(AdminGameValidation.ADMIN_ZONE));
-    List<Challenge> activeLinked = challenges.findActiveLinkedToBadge(badgeId, today);
-    if (!activeLinked.isEmpty()) {
-      List<Map<String, Object>> challengeItems =
-          activeLinked.stream()
-              .map(c -> Map.<String, Object>of("id", c.getId(), "title", c.getTitle()))
-              .toList();
-      throw new BusinessException(
-          ErrorCode.BADGE_LINKED_TO_ACTIVE_CHALLENGE, Map.of("challenges", challengeItems));
-    }
+    return toDetailResponse(saved);
   }
 
   private Badge findBadge(UUID badgeId) {
@@ -339,28 +302,12 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
         .orElseThrow(() -> new BusinessException(ErrorCode.BADGE_NOT_FOUND));
   }
 
-  private AdminBadgeResponse toDetailResponse(Badge badge, boolean includeLinkedChallenges) {
+  private AdminBadgeResponse toDetailResponse(Badge badge) {
     long earnedCount = userBadges.countByBadgeId(badge.getId());
-    long linkedCount = challenges.countByBadgeId(badge.getId());
-    List<LinkedChallenge> linked = null;
-    if (includeLinkedChallenges) {
-      linked =
-          challenges.findByBadgeIdOrderByEndDateDescIdAsc(badge.getId()).stream()
-              .map(
-                  c ->
-                      new LinkedChallenge(
-                          c.getId(), c.getTitle(), c.isActive(), c.getStartDate(), c.getEndDate()))
-              .toList();
-    }
-    return toResponse(badge, earnedCount > 0, earnedCount, linkedCount, linked);
+    return toResponse(badge, earnedCount > 0, earnedCount);
   }
 
-  private AdminBadgeResponse toResponse(
-      Badge badge,
-      boolean locked,
-      Long earnedCount,
-      Long linkedChallengeCount,
-      List<LinkedChallenge> linkedChallenges) {
+  private AdminBadgeResponse toResponse(Badge badge, boolean locked, Long earnedCount) {
     return new AdminBadgeResponse(
         badge.getId(),
         badge.getCode(),
@@ -375,8 +322,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
         BadgeRuleCatalog.isSupported(badge.getRuleType()),
         locked,
         earnedCount,
-        linkedChallengeCount,
-        linkedChallenges,
         badge.getVersion(),
         badge.getCreatedAt(),
         badge.getUpdatedAt());

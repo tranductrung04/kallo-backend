@@ -18,7 +18,6 @@ public record GameProperties(
     @Valid @NotNull Leaderboard leaderboard,
     @Valid @NotNull Friend friend,
     @Valid @NotNull Search search,
-    @Valid @NotNull Challenge challenge,
     @Valid @NotNull Ws ws,
     @Valid Admin admin) {
 
@@ -58,12 +57,6 @@ public record GameProperties(
   }
 
   public record Search(@Min(1) int minLength, @Min(1) @Max(50) int maxResults) {}
-
-  public record Challenge(@NotNull Duration expiryGrace) {
-    public Challenge {
-      requirePositive(expiryGrace, "challenge.expiry-grace");
-    }
-  }
 
   public record Ws(@Min(1) @Max(3) int maxSessionsPerUser, List<String> allowedOrigins) {
     public Ws {

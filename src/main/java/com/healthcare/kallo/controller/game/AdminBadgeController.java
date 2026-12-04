@@ -50,7 +50,7 @@ public class AdminBadgeController {
   }
 
   @GetMapping("/{id}")
-  @Operation(summary = "Get badge detail with earned count and linked challenges")
+  @Operation(summary = "Get badge detail with earned count")
   public ApiResponse<AdminBadgeResponse> getDetail(@PathVariable UUID id) {
     return ApiResponse.success(badges.getDetail(id));
   }

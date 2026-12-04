@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 import com.healthcare.kallo.event.game.BadgeEarnedEvent;
 import com.healthcare.kallo.model.game.Badge;
 import com.healthcare.kallo.repository.game.BadgeRepository;
-import com.healthcare.kallo.repository.game.ChallengeRepository;
 import com.healthcare.kallo.service.game.impl.GameNotifierImpl;
 import com.healthcare.kallo.service.sys.NotificationService;
 import com.healthcare.kallo.service.sys.RealtimePublisher;
@@ -22,7 +21,6 @@ class GameNotifierImplTest {
     RealtimePublisher realtime = Mockito.mock(RealtimePublisher.class);
     NotificationService notifications = Mockito.mock(NotificationService.class);
     BadgeRepository badges = Mockito.mock(BadgeRepository.class);
-    ChallengeRepository challenges = Mockito.mock(ChallengeRepository.class);
     UUID userId = UUID.randomUUID();
     UUID badgeId = UUID.randomUUID();
     Badge badge = new Badge();
@@ -31,7 +29,7 @@ class GameNotifierImplTest {
     badge.setName("Seven");
     when(badges.findById(badgeId)).thenReturn(Optional.of(badge));
 
-    new GameNotifierImpl(realtime, notifications, badges, challenges)
+    new GameNotifierImpl(realtime, notifications, badges)
         .badgeEarned(new BadgeEarnedEvent(userId, badgeId, 20));
 
     verify(realtime).sendToUser(any(), org.mockito.ArgumentMatchers.eq("/queue/game-events"),

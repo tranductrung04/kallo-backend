@@ -13,8 +13,7 @@ class GameEventListenerTest {
   @Test
   void recomputesStreakForChangedDate() {
     StreakService service = Mockito.mock(StreakService.class);
-    ChallengeService challenges = Mockito.mock(ChallengeService.class);
-    GameEventListener listener = new GameEventListener(service, challenges);
+    GameEventListener listener = new GameEventListener(service);
     UUID userId = UUID.randomUUID();
     LocalDate date = LocalDate.of(2026, 11, 13);
 
@@ -36,19 +35,5 @@ class GameEventListenerTest {
     assertThat(transactional.phase()).isEqualTo(
         org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT);
     assertThat(transactional.fallbackExecution()).isFalse();
-  }
-
-  @Test
-  void refreshesChallengeEvenWhenStreakFails() {
-    StreakService service = Mockito.mock(StreakService.class);
-    ChallengeService challenges = Mockito.mock(ChallengeService.class);
-    UUID userId = UUID.randomUUID();
-    LocalDate date = LocalDate.now();
-    Mockito.doThrow(new IllegalStateException()).when(service).recompute(Mockito.any());
-
-    new GameEventListener(service, challenges).onDailyProgressChanged(
-        new DailyProgressChangedEvent(userId, date));
-
-    verify(challenges).refresh(userId, date);
   }
 }

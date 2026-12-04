@@ -197,8 +197,6 @@ app:
     search:
       min-length: ${APP_GAME_SEARCH_MIN_LENGTH:3}
       max-results: ${APP_GAME_SEARCH_MAX_RESULTS:20}
-    challenge:
-      expiry-grace: ${APP_GAME_CHALLENGE_EXPIRY_GRACE:1d}
     ws:
       max-sessions-per-user: ${APP_GAME_WS_MAX_SESSIONS_PER_USER:3}
       allowed-origins: ${APP_GAME_WS_ALLOWED_ORIGINS:}
