@@ -81,6 +81,9 @@ public class MinioStorageService implements StorageService {
 
   @Override
   public void delete(String objectKey) {
+    if (isExternalUrl(objectKey)) {
+      return;
+    }
     try {
       client.removeObject(
           RemoveObjectArgs.builder().bucket(properties.bucket()).object(objectKey).build());
@@ -113,6 +116,9 @@ public class MinioStorageService implements StorageService {
 
   @Override
   public String presignedUrl(String objectKey, Duration expiration) {
+    if (isExternalUrl(objectKey)) {
+      return objectKey;
+    }
     try {
       return presigningClient.getPresignedObjectUrl(
           GetPresignedObjectUrlArgs.builder()
@@ -124,5 +130,10 @@ public class MinioStorageService implements StorageService {
     } catch (Exception e) {
       throw new IllegalStateException("Unable to create object URL", e);
     }
+  }
+
+  private boolean isExternalUrl(String objectKey) {
+    return objectKey != null
+        && (objectKey.startsWith("https://") || objectKey.startsWith("http://"));
   }
 }
