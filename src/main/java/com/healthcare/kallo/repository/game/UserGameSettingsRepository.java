@@ -18,10 +18,10 @@ public interface UserGameSettingsRepository extends JpaRepository<UserGameSettin
 
   List<UserGameSettings> findByUserIdIn(Collection<UUID> userIds);
 
-  @Query("select u from User u join UserGameSettings s on s.userId = u.id where u.id <> :userId and u.status = com.healthcare.kallo.model.auth.enums.UserStatus.ACTIVE and u.emailVerified = true and s.friendCode = :friendCode")
+  @Query("select u from User u join UserGameSettings s on s.userId = u.id where u.id <> :userId and u.status = com.healthcare.kallo.model.auth.enums.UserStatus.ACTIVE and u.emailVerified = true and u.role <> com.healthcare.kallo.model.auth.enums.Role.ADMIN and s.friendCode = :friendCode")
   Optional<User> findActiveVerifiedByFriendCode(@Param("userId") UUID userId, @Param("friendCode") String friendCode);
 
-  @Query("select u from User u join UserGameSettings s on s.userId = u.id where u.id <> :userId and u.status = com.healthcare.kallo.model.auth.enums.UserStatus.ACTIVE and u.emailVerified = true and s.discoverable = true and lower(u.displayName) like :prefix escape '\\' order by lower(u.displayName), u.id")
+  @Query("select u from User u join UserGameSettings s on s.userId = u.id where u.id <> :userId and u.status = com.healthcare.kallo.model.auth.enums.UserStatus.ACTIVE and u.emailVerified = true and u.role <> com.healthcare.kallo.model.auth.enums.Role.ADMIN and s.discoverable = true and lower(u.displayName) like :prefix escape '\\' order by lower(u.displayName), u.id")
   List<User> searchDiscoverable(@Param("userId") UUID userId, @Param("prefix") String prefix, Pageable pageable);
 
   @Modifying
