@@ -17,5 +17,5 @@ public record AdminStreakAdjustmentResponse(
 
   public record StreakSnapshot(int current, int longest, LocalDate lastCompletedDate) {}
 
-  public record BadgeRef(UUID id, String code) {}
+  public record BadgeRef(UUID id, String name) {}
 }

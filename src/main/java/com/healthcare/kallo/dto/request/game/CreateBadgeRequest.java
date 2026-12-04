@@ -8,7 +8,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 public record CreateBadgeRequest(
-    @NotBlank @Size(max = 50) String code,
     @NotBlank @Size(max = 100) String name,
     @NotBlank @Size(max = 500) String description,
     @Size(max = 200) String iconKey,

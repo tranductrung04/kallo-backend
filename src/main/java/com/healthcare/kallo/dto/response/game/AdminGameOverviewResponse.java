@@ -13,5 +13,5 @@ public record AdminGameOverviewResponse(
   public record BadgeSummary(
       long total, long active, long awardedTotal, long awardedInPeriod) {}
 
-  public record TopBadge(UUID id, String code, String name, long earnedCount) {}
+  public record TopBadge(UUID id, String name, long earnedCount) {}
 }

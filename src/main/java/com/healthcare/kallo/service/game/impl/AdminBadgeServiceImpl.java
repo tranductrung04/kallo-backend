@@ -27,7 +27,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -38,8 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AdminBadgeServiceImpl implements AdminBadgeService {
   private static final String TARGET_TYPE = "BADGE";
-  private static final Pattern CODE_PATTERN = Pattern.compile("^[A-Z][A-Z0-9_]{1,49}$");
-  private static final Set<String> ALLOWED_SORTS = Set.of("sortOrder", "code", "name", "points");
+  private static final Set<String> ALLOWED_SORTS = Set.of("sortOrder", "name", "points");
 
   private final BadgeRepository badges;
   private final UserBadgeRepository userBadges;
@@ -75,10 +73,7 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
           if (q != null && !q.isBlank()) {
             String pattern =
                 "%" + IngredientSpecifications.escapeLike(q.trim().toLowerCase(Locale.ROOT)) + "%";
-            predicates.add(
-                cb.or(
-                    cb.like(cb.lower(root.get("code")), pattern, '\\'),
-                    cb.like(cb.lower(root.get("name")), pattern, '\\')));
+            predicates.add(cb.like(cb.lower(root.get("name")), pattern, '\\'));
           }
           if (active != null) {
             predicates.add(cb.equal(root.get("active"), active));
@@ -90,7 +85,7 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
         };
 
     Sort parsedSort =
-        AdminGameValidation.parseSort(sort, ALLOWED_SORTS, "sortOrder", Sort.Direction.ASC, "code");
+        AdminGameValidation.parseSort(sort, ALLOWED_SORTS, "sortOrder", Sort.Direction.ASC, "name");
     Page<Badge> result = badges.findAll(spec, PageRequest.of(page, size, parsedSort));
 
     List<UUID> ids = result.getContent().stream().map(Badge::getId).toList();
@@ -120,12 +115,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
   @Override
   @Transactional
   public AdminBadgeResponse create(UUID actorId, CreateBadgeRequest request, String ipAddress) {
-    String code = request.code().trim();
-    if (!CODE_PATTERN.matcher(code).matches()) {
-      throw new BusinessException(
-          ErrorCode.VALIDATION_ERROR,
-          Map.of("code", "code must match ^[A-Z][A-Z0-9_]{1,49}$"));
-    }
     String name = AdminGameValidation.requireSingleLine(request.name(), "name", 2, 100);
     String description = AdminGameValidation.requireText(request.description(), "description", 1, 500);
     String iconKey = AdminGameValidation.normalizeOptionalIconKey(request.iconKey());
@@ -134,9 +123,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
     boolean active = Boolean.TRUE.equals(request.active());
     if (active && !BadgeRuleCatalog.isSupported(request.ruleType())) {
       throw new BusinessException(ErrorCode.BADGE_RULE_NOT_SUPPORTED);
-    }
-    if (badges.existsByCode(code)) {
-      throw new BusinessException(ErrorCode.BADGE_CODE_EXISTS);
     }
 
     int sortOrder =
@@ -147,7 +133,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
     }
 
     Badge badge = new Badge();
-    badge.setCode(code);
     badge.setName(name);
     badge.setDescription(description);
     badge.setIconKey(iconKey);
@@ -163,7 +148,7 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
         AdminAction.BADGE_CREATED,
         TARGET_TYPE,
         saved.getId(),
-        saved.getCode(),
+        saved.getName(),
         null,
         snapshot(saved),
         ipAddress);
@@ -238,7 +223,7 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
         action,
         TARGET_TYPE,
         saved.getId(),
-        saved.getCode(),
+        saved.getName(),
         normalizedReason,
         metadata,
         ipAddress);
@@ -289,7 +274,7 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
         AdminAction.BADGE_STATUS_CHANGED,
         TARGET_TYPE,
         saved.getId(),
-        saved.getCode(),
+        saved.getName(),
         reason,
         metadata,
         ipAddress);
@@ -310,7 +295,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
   private AdminBadgeResponse toResponse(Badge badge, boolean locked, Long earnedCount) {
     return new AdminBadgeResponse(
         badge.getId(),
-        badge.getCode(),
         badge.getName(),
         badge.getDescription(),
         badge.getIconKey(),
@@ -329,7 +313,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
 
   private static Map<String, Object> snapshot(Badge b) {
     Map<String, Object> m = new LinkedHashMap<>();
-    m.put("code", b.getCode());
     m.put("name", b.getName());
     m.put("description", b.getDescription());
     m.put("iconKey", b.getIconKey());

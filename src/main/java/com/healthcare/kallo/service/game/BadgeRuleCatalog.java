@@ -12,7 +12,7 @@ public final class BadgeRuleCatalog {
   private BadgeRuleCatalog() {}
 
   public static boolean isSupported(BadgeRuleType type) {
-    return type != null && type != BadgeRuleType.WEIGHT_GOAL_REACHED;
+    return type != null;
   }
 
   public static void validateRuleAndThreshold(BadgeRuleType type, Integer threshold) {
@@ -27,18 +27,20 @@ public final class BadgeRuleCatalog {
               Map.of("threshold", "FIRST_LOG requires threshold equal to 1"));
         }
       }
-      case STREAK_DAYS, FRIENDS_COUNT -> {
+      case STREAK_DAYS,
+          FRIENDS_COUNT,
+          MEALS_LOGGED,
+          WATER_GOAL_DAYS,
+          CALORIE_GOAL_DAYS,
+          WORKOUTS_LOGGED,
+          ACTIVE_MINUTES_TOTAL,
+          WEIGHT_LOGS_COUNT,
+          TOTAL_POINTS,
+          MEAL_PLANS_CREATED -> {
         if (threshold == null || threshold < 1 || threshold > MAX_THRESHOLD) {
           throw new BusinessException(
               ErrorCode.VALIDATION_ERROR,
               Map.of("threshold", "threshold must be between 1 and " + MAX_THRESHOLD));
-        }
-      }
-      case WEIGHT_GOAL_REACHED -> {
-        if (threshold != null) {
-          throw new BusinessException(
-              ErrorCode.VALIDATION_ERROR,
-              Map.of("threshold", "threshold must be null for " + type.name()));
         }
       }
     }

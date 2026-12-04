@@ -301,7 +301,7 @@ public class AdminGameAdjustmentService {
           badges.findActiveByRuleTypeIn(List.of(BadgeRuleType.STREAK_DAYS), userId).stream()
               .filter(
                   b -> b.getThreshold() != null && sim.after().longest() >= b.getThreshold())
-              .map(b -> new BadgeRef(b.getId(), b.getCode()))
+              .map(b -> new BadgeRef(b.getId(), b.getName()))
               .toList();
     }
 
@@ -415,7 +415,7 @@ public class AdminGameAdjustmentService {
         userBadges.findByUserId(userId).stream()
             .map(UserBadge::getBadge)
             .filter(b -> !beforeBadgeIds.contains(b.getId()))
-            .map(b -> new BadgeRef(b.getId(), b.getCode()))
+            .map(b -> new BadgeRef(b.getId(), b.getName()))
             .toList();
 
     saved.setAfterState(streakStateMap(sim.after(), granted));
@@ -432,7 +432,7 @@ public class AdminGameAdjustmentService {
     metadata.put("beforeLongest", sim.before().longest());
     metadata.put("afterLongest", sim.after().longest());
     metadata.put(
-        "badgesGranted", granted.stream().map(BadgeRef::code).toList());
+        "badgesGranted", granted.stream().map(BadgeRef::name).toList());
     metadata.put("reason", reason);
     auditService.record(
         actorId,
@@ -645,7 +645,7 @@ public class AdminGameAdjustmentService {
       m.put(
           "badgesGranted",
           badgesGranted.stream()
-              .map(b -> Map.of("id", b.id().toString(), "code", b.code()))
+              .map(b -> Map.of("id", b.id().toString(), "name", b.name()))
               .toList());
     }
     return m;
@@ -676,9 +676,9 @@ public class AdminGameAdjustmentService {
       for (Object item : list) {
         if (item instanceof Map<?, ?> m) {
           Object idVal = m.get("id");
-          Object codeVal = m.get("code");
-          if (idVal != null && codeVal != null) {
-            granted.add(new BadgeRef(UUID.fromString(idVal.toString()), codeVal.toString()));
+          Object nameVal = m.get("name") != null ? m.get("name") : m.get("code");
+          if (idVal != null && nameVal != null) {
+            granted.add(new BadgeRef(UUID.fromString(idVal.toString()), nameVal.toString()));
           }
         }
       }

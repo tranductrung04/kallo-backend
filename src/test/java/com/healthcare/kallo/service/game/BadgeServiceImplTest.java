@@ -10,11 +10,17 @@ import com.healthcare.kallo.model.auth.User;
 import com.healthcare.kallo.model.game.Badge;
 import com.healthcare.kallo.model.game.UserBadge;
 import com.healthcare.kallo.model.game.enums.BadgeRuleType;
+import com.healthcare.kallo.repository.act.ActivityLogRepository;
+import com.healthcare.kallo.repository.act.WeightLogRepository;
 import com.healthcare.kallo.repository.auth.UserRepository;
 import com.healthcare.kallo.repository.game.BadgeRepository;
 import com.healthcare.kallo.repository.game.FriendshipRepository;
+import com.healthcare.kallo.repository.game.PointTransactionRepository;
 import com.healthcare.kallo.repository.game.StreakRepository;
 import com.healthcare.kallo.repository.game.UserBadgeRepository;
+import com.healthcare.kallo.repository.nutri.DailySummaryRepository;
+import com.healthcare.kallo.repository.nutri.UserFoodLogRepository;
+import com.healthcare.kallo.repository.plan.MealPlanRepository;
 import com.healthcare.kallo.service.game.impl.BadgeServiceImpl;
 import com.healthcare.kallo.service.game.impl.StreakDaysRule;
 import java.time.Instant;
@@ -36,6 +42,12 @@ class BadgeServiceImplTest {
             mock(UserRepository.class),
             mock(StreakRepository.class),
             mock(FriendshipRepository.class),
+            mock(UserFoodLogRepository.class),
+            mock(DailySummaryRepository.class),
+            mock(ActivityLogRepository.class),
+            mock(WeightLogRepository.class),
+            mock(PointTransactionRepository.class),
+            mock(MealPlanRepository.class),
             mock(DailyProgressProvider.class),
             mock(UserDayResolver.class),
             GamePropertiesFixture.defaults(),
@@ -45,7 +57,7 @@ class BadgeServiceImplTest {
 
     Badge activeBadge = badge("FIRST_LOG", 1, true);
     Badge retiredEarnedBadge = badge("OLD_SEASON", 2, false);
-    when(badges.findByActiveTrueOrderBySortOrderAscCodeAsc()).thenReturn(List.of(activeBadge));
+    when(badges.findByActiveTrueOrderBySortOrderAscNameAsc()).thenReturn(List.of(activeBadge));
 
     UUID earnerId = UUID.randomUUID();
     UserBadge earned = new UserBadge();
@@ -57,20 +69,19 @@ class BadgeServiceImplTest {
     when(userBadges.findByUserId(earnerId)).thenReturn(List.of(earned));
 
     List<BadgeResponse> earnerList = service.list(earnerId);
-    assertThat(earnerList).extracting(BadgeResponse::code).containsExactly("FIRST_LOG", "OLD_SEASON");
+    assertThat(earnerList).extracting(BadgeResponse::name).containsExactly("FIRST_LOG", "OLD_SEASON");
     assertThat(earnerList.get(1).earned()).isTrue();
     assertThat(earnerList.get(1).earnedAt()).isEqualTo(Instant.parse("2026-10-01T00:00:00Z"));
 
     UUID otherUserId = UUID.randomUUID();
     when(userBadges.findByUserId(otherUserId)).thenReturn(List.of());
-    assertThat(service.list(otherUserId)).extracting(BadgeResponse::code).containsExactly("FIRST_LOG");
+    assertThat(service.list(otherUserId)).extracting(BadgeResponse::name).containsExactly("FIRST_LOG");
   }
 
-  private static Badge badge(String code, int sortOrder, boolean active) {
+  private static Badge badge(String name, int sortOrder, boolean active) {
     Badge b = new Badge();
     b.setId(UUID.randomUUID());
-    b.setCode(code);
-    b.setName(code);
+    b.setName(name);
     b.setDescription("Desc");
     b.setRuleType(BadgeRuleType.STREAK_DAYS);
     b.setThreshold(7);

@@ -6,7 +6,6 @@ import java.util.UUID;
 
 public record AdminBadgeResponse(
     UUID id,
-    String code,
     String name,
     String description,
     String iconKey,

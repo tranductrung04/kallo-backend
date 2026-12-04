@@ -51,4 +51,16 @@ public interface DailySummaryRepository extends JpaRepository<DailySummary, UUID
       @Param("userId") UUID userId,
       @Param("fromInclusive") LocalDate fromInclusive,
       @Param("toInclusive") LocalDate toInclusive);
+
+  @Query("""
+      SELECT COUNT(d)
+      FROM DailySummary d
+      WHERE d.userId = :userId
+        AND d.targetWaterMl IS NOT NULL
+        AND d.targetWaterMl > 0
+        AND d.waterMl >= d.targetWaterMl
+      """)
+  long countWaterGoalDays(@Param("userId") UUID userId);
+
+  long countByUserIdAndIsGoalAchievedTrue(UUID userId);
 }

@@ -1,6 +1,10 @@
 package com.healthcare.kallo.service.game;
 
 import com.healthcare.kallo.event.game.DailyProgressChangedEvent;
+import com.healthcare.kallo.event.game.MealPlanCreatedEvent;
+import com.healthcare.kallo.event.game.PointsChangedEvent;
+import com.healthcare.kallo.model.game.enums.BadgeRuleType;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
@@ -11,10 +15,20 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Component
 public class GameEventListener {
   private static final Logger log = LoggerFactory.getLogger(GameEventListener.class);
-  private final StreakService streaks;
+  private static final Set<BadgeRuleType> DAILY_PROGRESS_RULES = Set.of(
+      BadgeRuleType.MEALS_LOGGED,
+      BadgeRuleType.WATER_GOAL_DAYS,
+      BadgeRuleType.CALORIE_GOAL_DAYS,
+      BadgeRuleType.WORKOUTS_LOGGED,
+      BadgeRuleType.ACTIVE_MINUTES_TOTAL,
+      BadgeRuleType.WEIGHT_LOGS_COUNT);
 
-  public GameEventListener(StreakService streaks) {
+  private final StreakService streaks;
+  private final BadgeService badges;
+
+  public GameEventListener(StreakService streaks, BadgeService badges) {
     this.streaks = streaks;
+    this.badges = badges;
   }
 
   @Async("gameTaskExecutor")
@@ -22,8 +36,29 @@ public class GameEventListener {
   public void onDailyProgressChanged(DailyProgressChangedEvent event) {
     try {
       streaks.recompute(event.userId());
+      badges.evaluate(event.userId(), DAILY_PROGRESS_RULES);
     } catch (RuntimeException exception) {
-      log.warn("GAME streak recompute failed for user {}", event.userId(), exception);
+      log.warn("GAME streak/badge recompute failed for user {}", event.userId(), exception);
+    }
+  }
+
+  @Async("gameTaskExecutor")
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onPointsChanged(PointsChangedEvent event) {
+    try {
+      badges.evaluate(event.userId(), Set.of(BadgeRuleType.TOTAL_POINTS));
+    } catch (RuntimeException exception) {
+      log.warn("GAME total-points badge evaluation failed for user {}", event.userId(), exception);
+    }
+  }
+
+  @Async("gameTaskExecutor")
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  public void onMealPlanCreated(MealPlanCreatedEvent event) {
+    try {
+      badges.evaluate(event.userId(), Set.of(BadgeRuleType.MEAL_PLANS_CREATED));
+    } catch (RuntimeException exception) {
+      log.warn("GAME meal-plan badge evaluation failed for user {}", event.userId(), exception);
     }
   }
 }

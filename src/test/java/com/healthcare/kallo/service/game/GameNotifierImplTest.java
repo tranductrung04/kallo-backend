@@ -25,7 +25,6 @@ class GameNotifierImplTest {
     UUID badgeId = UUID.randomUUID();
     Badge badge = new Badge();
     badge.setId(badgeId);
-    badge.setCode("STREAK_7");
     badge.setName("Seven");
     when(badges.findById(badgeId)).thenReturn(Optional.of(badge));
 

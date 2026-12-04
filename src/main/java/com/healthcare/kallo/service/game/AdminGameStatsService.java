@@ -79,8 +79,7 @@ public class AdminGameStatsService {
                     new TopBadge(
                         (UUID) row[0],
                         (String) row[1],
-                        (String) row[2],
-                        ((Number) row[3]).longValue()))
+                        ((Number) row[2]).longValue()))
             .toList();
 
     List<AdminGameDailyCount> badgeAwardsByDay =

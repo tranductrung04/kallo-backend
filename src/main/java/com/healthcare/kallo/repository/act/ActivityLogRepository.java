@@ -17,6 +17,14 @@ public interface ActivityLogRepository extends JpaRepository<ActivityLog, UUID> 
   Optional<ActivityLog> findByIdAndUserId(UUID id, UUID userId);
   Optional<ActivityLog> findByIdAndUserIdAndDeletedAtIsNull(UUID id, UUID userId);
 
+  long countByUserIdAndDeletedAtIsNullAndSupersededByIsNull(UUID userId);
+
+  @Query("""
+      select coalesce(sum(a.durationMin), 0) from ActivityLog a
+      where a.user.id = :userId and a.deletedAt is null and a.supersededBy is null
+      """)
+  long sumActiveMinutesByUserId(@Param("userId") UUID userId);
+
   @Query("""
       select a from ActivityLog a
       where a.user.id = :userId and a.updatedAt > :since

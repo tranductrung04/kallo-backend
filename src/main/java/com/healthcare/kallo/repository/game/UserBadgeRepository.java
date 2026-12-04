@@ -42,10 +42,10 @@ public interface UserBadgeRepository
   Optional<Instant> findLastEarnedAtByBadgeId(@Param("badgeId") UUID badgeId);
 
   @Query("""
-      select ub.badge.id, b.code, b.name, count(ub)
+      select ub.badge.id, b.name, count(ub)
       from UserBadge ub join ub.badge b
-      group by ub.badge.id, b.code, b.name
-      order by count(ub) desc, b.code asc
+      group by ub.badge.id, b.name
+      order by count(ub) desc, b.name asc
       """)
   List<Object[]> findTopBadges(Pageable pageable);
 
