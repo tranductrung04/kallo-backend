@@ -13,6 +13,7 @@ import com.healthcare.kallo.repository.auth.UserRepository;
 import java.util.UUID;
 
 import com.healthcare.kallo.service.auth.*;
+import com.healthcare.kallo.service.game.GameSettingsService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,7 @@ public class AuthServiceImpl implements AuthService {
   private final TransactionTemplate txTemplate;
   private final GoogleTokenVerifier googleTokenVerifier;
   private final EmailVerificationService emailVerification;
+  private final GameSettingsService gameSettings;
 
   public AuthServiceImpl(
       UserRepository u,
@@ -41,7 +43,9 @@ public class AuthServiceImpl implements AuthService {
       UserMapper m,
       ProfileStatusProvider p,
       TransactionTemplate txTemplate,
-      GoogleTokenVerifier googleTokenVerifier, EmailVerificationService emailVerification) {
+      GoogleTokenVerifier googleTokenVerifier,
+      EmailVerificationService emailVerification,
+      GameSettingsService gameSettings) {
     users = u;
     encoder = e;
     tokens = t;
@@ -50,6 +54,7 @@ public class AuthServiceImpl implements AuthService {
     this.txTemplate = txTemplate;
     this.googleTokenVerifier = googleTokenVerifier;
     this.emailVerification = emailVerification;
+    this.gameSettings = gameSettings;
   }
 
   @Override
@@ -68,7 +73,9 @@ public class AuthServiceImpl implements AuthService {
           u.setDisplayName(r.displayName());
           u.setAuthProvider(AuthProvider.LOCAL);
           u.setEmailVerified(false);
-          return response(users.save(u), deviceInfo);
+          User saved = users.saveAndFlush(u);
+          gameSettings.getOrCreate(saved.getId());
+          return response(saved, deviceInfo);
         });
     try {
       emailVerification.sendCode(response.user().id());
@@ -90,7 +97,10 @@ public class AuthServiceImpl implements AuthService {
     if (u.getStatus() == UserStatus.DISABLED)
       throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
     User authenticatedUser = u;
-    return txTemplate.execute(status -> response(authenticatedUser, deviceInfo));
+    return txTemplate.execute(status -> {
+      gameSettings.getOrCreate(authenticatedUser.getId());
+      return response(authenticatedUser, deviceInfo);
+    });
   }
 
   @Override
@@ -137,7 +147,8 @@ public class AuthServiceImpl implements AuthService {
           if (user.getStatus() == UserStatus.DISABLED) {
             throw new BusinessException(ErrorCode.ACCOUNT_DISABLED);
           }
-          user = users.save(user);
+          user = users.saveAndFlush(user);
+          gameSettings.getOrCreate(user.getId());
           return response(user, tokens.issue(user, deviceInfo), isNewUser);
         });
   }
