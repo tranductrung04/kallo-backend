@@ -1,6 +1,7 @@
 package com.healthcare.kallo.service.game.impl;
 
 import com.healthcare.kallo.event.game.PointsChangedEvent;
+import com.healthcare.kallo.event.game.PointsIncreasedEvent;
 import com.healthcare.kallo.model.game.enums.LeaderboardMetric;
 import com.healthcare.kallo.model.game.enums.PointSource;
 import com.healthcare.kallo.repository.game.PointTransactionRepository;
@@ -35,6 +36,7 @@ public class PointServiceImpl implements PointService {
     boolean inserted = transactions.insertIfAbsent(userId, points, source.name(), sourceId) == 1;
     if (inserted) {
       events.publishEvent(new PointsChangedEvent(userId));
+      publishPointsIncrease(userId, points);
       afterCommit(() -> leaderboard.changed(userId, LeaderboardMetric.POINTS));
     }
     return inserted;
@@ -49,9 +51,21 @@ public class PointServiceImpl implements PointService {
                 userId, delta, PointSource.ADMIN_ADJUSTMENT.name(), adjustmentId)
             == 1;
     if (inserted) {
+      if (delta > 0) {
+        publishPointsIncrease(userId, delta);
+      }
       afterCommit(() -> leaderboard.changed(userId, LeaderboardMetric.POINTS));
     }
     return inserted;
+  }
+
+  private void publishPointsIncrease(UUID userId, int delta) {
+    long after = transactions.sumAllByUser(userId);
+    long previousPoints = Math.max(0L, after - delta);
+    long newPoints = Math.max(0L, after);
+    if (newPoints > previousPoints) {
+      events.publishEvent(new PointsIncreasedEvent(userId, previousPoints, newPoints));
+    }
   }
 
   private void afterCommit(Runnable action) {

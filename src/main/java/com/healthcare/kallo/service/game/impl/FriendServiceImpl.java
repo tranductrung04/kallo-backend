@@ -21,6 +21,9 @@ import com.healthcare.kallo.repository.game.UserGameSettingsRepository;
 import com.healthcare.kallo.service.auth.StorageService;
 import com.healthcare.kallo.service.game.GameAuditLogger;
 import com.healthcare.kallo.event.game.FriendAcceptedEvent;
+import com.healthcare.kallo.event.game.FriendRemovedEvent;
+import com.healthcare.kallo.event.game.FriendRequestCancelledEvent;
+import com.healthcare.kallo.event.game.FriendRequestDeclinedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import java.time.Clock;
 import java.time.Instant;
@@ -132,6 +135,8 @@ public class FriendServiceImpl implements com.healthcare.kallo.service.game.Frie
       onRequestAccepted(friendship.getRequester().getId(), friendship.getAddressee().getId());
     } else {
       friendship.setStatus(FriendshipStatus.DECLINED);
+      events.publishEvent(new FriendRequestDeclinedEvent(
+          friendship.getRequester().getId(), friendship.getId(), userId));
       audit.friend("friend_request_declined", userId, friendship.getRequester().getId());
     }
     friendship.setRespondedAt(Instant.now(clock));
@@ -144,8 +149,11 @@ public class FriendServiceImpl implements com.healthcare.kallo.service.game.Frie
     Friendship friendship = friendships.findById(requestId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (!friendship.getRequester().getId().equals(userId) || friendship.getStatus() != FriendshipStatus.PENDING)
       throw new BusinessException(ErrorCode.NOT_FOUND);
+    UUID addresseeId = friendship.getAddressee().getId();
+    UUID cancelledRequestId = friendship.getId();
     friendships.delete(friendship);
-    audit.friend("friend_request_cancelled", userId, friendship.getAddressee().getId());
+    events.publishEvent(new FriendRequestCancelledEvent(addresseeId, cancelledRequestId, userId));
+    audit.friend("friend_request_cancelled", userId, addresseeId);
   }
 
   @Override
@@ -172,7 +180,11 @@ public class FriendServiceImpl implements com.healthcare.kallo.service.game.Frie
   @Override
   @Transactional
   public void unfriend(UUID userId, UUID friendUserId) {
-    friendships.deleteAcceptedPair(userId, friendUserId, friendUserId, userId);
+    int deleted = friendships.deleteAcceptedPair(userId, friendUserId, friendUserId, userId);
+    if (deleted > 0) {
+      events.publishEvent(new FriendRemovedEvent(friendUserId, userId));
+      audit.friend("friend_removed", userId, friendUserId);
+    }
   }
 
   private void onAccepted(UUID userId) {
