@@ -49,7 +49,6 @@ public class PointServiceImpl implements PointService {
                 userId, delta, PointSource.ADMIN_ADJUSTMENT.name(), adjustmentId)
             == 1;
     if (inserted) {
-      if (delta > 0) events.publishEvent(new PointsChangedEvent(userId));
       afterCommit(() -> leaderboard.changed(userId, LeaderboardMetric.POINTS));
     }
     return inserted;
