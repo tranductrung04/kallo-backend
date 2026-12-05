@@ -39,53 +39,6 @@ public final class AdminGameValidation {
     return trimmed;
   }
 
-  public static final Set<String> CANONICAL_BADGE_ICON_KEYS =
-      Set.of(
-          "book-open",
-          "flame",
-          "calendar",
-          "crown",
-          "users",
-          "trophy",
-          "badge-check",
-          "target",
-          "droplets",
-          "dumbbell");
-
-  private static final Map<String, String> LEGACY_BADGE_ICON_ALIASES =
-      Map.ofEntries(
-          Map.entry("first-log", "book-open"),
-          Map.entry("streak-7", "flame"),
-          Map.entry("streak-30", "calendar"),
-          Map.entry("streak-100", "crown"),
-          Map.entry("first-friend", "users"),
-          Map.entry("weight-goal-reached", "target"),
-          Map.entry("local_fire_department", "flame"),
-          Map.entry("water_drop", "droplets"),
-          Map.entry("emoji_events", "trophy"),
-          Map.entry("military_tech", "crown"),
-          Map.entry("verified", "badge-check"),
-          Map.entry("restaurant", "book-open"),
-          Map.entry("directions_run", "dumbbell"));
-
-  public static String normalizeOptionalIconKey(String value) {
-    if (value == null) return null;
-    String trimmed = value.trim();
-    if (trimmed.isEmpty()) return null;
-    if (trimmed.length() > 200) {
-      throw new BusinessException(
-          ErrorCode.VALIDATION_ERROR, Map.of("iconKey", "length must be at most 200"));
-    }
-    for (int i = 0; i < trimmed.length(); i++) {
-      if (Character.isISOControl(trimmed.charAt(i))) {
-        throw new BusinessException(
-            ErrorCode.VALIDATION_ERROR, Map.of("iconKey", "must not contain control characters"));
-      }
-    }
-    String lower = trimmed.toLowerCase(Locale.ROOT);
-    return LEGACY_BADGE_ICON_ALIASES.getOrDefault(lower, lower);
-  }
-
   public static String requireReason(String reason) {
     if (reason == null || reason.isBlank()) {
       throw new BusinessException(

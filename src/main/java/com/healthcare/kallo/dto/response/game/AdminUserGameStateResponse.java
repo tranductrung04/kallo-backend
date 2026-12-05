@@ -12,8 +12,7 @@ public record AdminUserGameStateResponse(
     long badgesEarned,
     List<AdminAdjustmentHistoryItem> recentAdjustments) {
 
-  public record PointsState(
-      long allTime, long thisWeek, LocalDate weekStart, LocalDate weekEnd) {}
+  public record PointsState(long allTime) {}
 
   public record StreakState(
       int current,

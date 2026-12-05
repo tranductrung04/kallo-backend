@@ -117,7 +117,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
   public AdminBadgeResponse create(UUID actorId, CreateBadgeRequest request, String ipAddress) {
     String name = AdminGameValidation.requireSingleLine(request.name(), "name", 2, 100);
     String description = AdminGameValidation.requireText(request.description(), "description", 1, 500);
-    String iconKey = AdminGameValidation.normalizeOptionalIconKey(request.iconKey());
     BadgeRuleCatalog.validateRuleAndThreshold(request.ruleType(), request.threshold());
 
     boolean active = Boolean.TRUE.equals(request.active());
@@ -135,7 +134,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
     Badge badge = new Badge();
     badge.setName(name);
     badge.setDescription(description);
-    badge.setIconKey(iconKey);
     badge.setRuleType(request.ruleType());
     badge.setThreshold(request.threshold());
     badge.setPoints(request.points());
@@ -161,7 +159,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
       UUID actorId, UUID badgeId, UpdateBadgeRequest request, String ipAddress) {
     String name = AdminGameValidation.requireSingleLine(request.name(), "name", 2, 100);
     String description = AdminGameValidation.requireText(request.description(), "description", 1, 500);
-    String iconKey = AdminGameValidation.normalizeOptionalIconKey(request.iconKey());
     BadgeRuleCatalog.validateRuleAndThreshold(request.ruleType(), request.threshold());
 
     Badge badge = findBadge(badgeId);
@@ -188,7 +185,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
     boolean otherChanged =
         !Objects.equals(badge.getName(), name)
             || !Objects.equals(badge.getDescription(), description)
-            || !Objects.equals(badge.getIconKey(), iconKey)
             || badge.getSortOrder() != request.sortOrder();
 
     if (!ruleChanged && !pointsChanged && !activeChanged && !otherChanged) {
@@ -205,7 +201,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
     Map<String, Object> before = snapshot(badge);
     badge.setName(name);
     badge.setDescription(description);
-    badge.setIconKey(iconKey);
     badge.setRuleType(request.ruleType());
     badge.setThreshold(request.threshold());
     badge.setPoints(request.points());
@@ -297,7 +292,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
         badge.getId(),
         badge.getName(),
         badge.getDescription(),
-        badge.getIconKey(),
         badge.getRuleType(),
         badge.getThreshold(),
         badge.getPoints(),
@@ -315,7 +309,6 @@ public class AdminBadgeServiceImpl implements AdminBadgeService {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("name", b.getName());
     m.put("description", b.getDescription());
-    m.put("iconKey", b.getIconKey());
     m.put("ruleType", b.getRuleType() != null ? b.getRuleType().name() : null);
     m.put("threshold", b.getThreshold());
     m.put("points", b.getPoints());

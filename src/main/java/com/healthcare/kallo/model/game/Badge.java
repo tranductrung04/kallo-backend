@@ -35,9 +35,6 @@ public class Badge {
   @Column(nullable = false, length = 500)
   private String description;
 
-  @Column(name = "icon_key", length = 200)
-  private String iconKey;
-
   @Enumerated(EnumType.STRING)
   @Column(name = "rule_type", nullable = false, length = 30)
   private BadgeRuleType ruleType;

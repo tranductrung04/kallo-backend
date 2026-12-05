@@ -2,7 +2,6 @@ package com.healthcare.kallo.repository.game;
 
 import com.healthcare.kallo.model.game.PointTransaction;
 import com.healthcare.kallo.model.game.enums.PointSource;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -32,11 +31,10 @@ public interface PointTransactionRepository extends JpaRepository<PointTransacti
   @Query("""
       select p.user.id as userId, sum(p.points) as points
       from PointTransaction p
-      where p.user.id in :userIds and p.occurredAt >= :from and p.occurredAt < :to
+      where p.user.id in :userIds
       group by p.user.id
       """)
-  List<PointSum> sumPoints(@Param("userIds") List<UUID> userIds,
-      @Param("from") Instant from, @Param("to") Instant to);
+  List<PointSum> sumAllByUsers(@Param("userIds") List<UUID> userIds);
 
   @Query("select coalesce(sum(p.points), 0) from PointTransaction p where p.user.id = :userId")
   long sumAllByUser(@Param("userId") UUID userId);

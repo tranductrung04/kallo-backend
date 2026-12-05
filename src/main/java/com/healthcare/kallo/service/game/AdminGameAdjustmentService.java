@@ -35,7 +35,6 @@ import com.healthcare.kallo.repository.auth.UserRepository;
 import com.healthcare.kallo.repository.game.BadgeRepository;
 import com.healthcare.kallo.repository.game.GameAdjustmentRepository;
 import com.healthcare.kallo.repository.game.PointTransactionRepository;
-import com.healthcare.kallo.repository.game.PointTransactionRepository.PointSum;
 import com.healthcare.kallo.repository.game.StreakDayOverrideRepository;
 import com.healthcare.kallo.repository.game.StreakRepository;
 import com.healthcare.kallo.repository.game.UserBadgeRepository;
@@ -44,13 +43,8 @@ import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Clock;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -86,7 +80,6 @@ public class AdminGameAdjustmentService {
   private final AdminAuditService auditService;
   private final UserDayResolver userDayResolver;
   private final GameProperties properties;
-  private final Clock clock;
   private final EntityManager entityManager;
 
   public AdminGameAdjustmentService(
@@ -104,7 +97,6 @@ public class AdminGameAdjustmentService {
       AdminAuditService auditService,
       UserDayResolver userDayResolver,
       GameProperties properties,
-      Clock clock,
       EntityManager entityManager) {
     this.users = users;
     this.pointTransactions = pointTransactions;
@@ -120,16 +112,13 @@ public class AdminGameAdjustmentService {
     this.auditService = auditService;
     this.userDayResolver = userDayResolver;
     this.properties = properties;
-    this.clock = clock;
     this.entityManager = entityManager;
   }
 
   @Transactional(readOnly = true)
   public AdminUserGameStateResponse getUserGameState(UUID userId) {
     User user = requireUser(userId);
-    WeekWindow week = currentWeekWindow();
     long allTime = pointTransactions.sumAllByUser(userId);
-    long thisWeek = Math.max(0L, rawWeekPoints(userId, week));
 
     LocalDate today = userDayResolver.today(user);
     LocalDate windowStart = today.minusDays(properties.streak().windowDays() - 1L);
@@ -147,7 +136,7 @@ public class AdminGameAdjustmentService {
 
     return new AdminUserGameStateResponse(
         userId,
-        new PointsState(allTime, thisWeek, week.startDate(), week.endDate()),
+        new PointsState(allTime),
         new StreakState(
             currentStreak.currentStreak(),
             currentStreak.longestStreak(),
@@ -224,11 +213,7 @@ public class AdminGameAdjustmentService {
           ErrorCode.POINTS_WOULD_GO_NEGATIVE, Map.of("currentAllTime", allTimeBefore));
     }
 
-    WeekWindow week = currentWeekWindow();
-    long rawWeekBefore = rawWeekPoints(userId, week);
-    long thisWeekBefore = Math.max(0L, rawWeekBefore);
     long allTimeAfter = allTimeBefore + delta;
-    long thisWeekAfter = Math.max(0L, rawWeekBefore + delta);
 
     GameAdjustment adjustment = new GameAdjustment();
     adjustment.setUserId(userId);
@@ -239,8 +224,8 @@ public class AdminGameAdjustmentService {
     adjustment.setReason(reason);
     adjustment.setClientRequestId(request.clientRequestId());
     adjustment.setRequestHash(hash);
-    adjustment.setBeforeState(pointsStateMap(allTimeBefore, thisWeekBefore));
-    adjustment.setAfterState(pointsStateMap(allTimeAfter, thisWeekAfter));
+    adjustment.setBeforeState(pointsStateMap(allTimeBefore));
+    adjustment.setAfterState(pointsStateMap(allTimeAfter));
     GameAdjustment saved = gameAdjustments.saveAndFlush(adjustment);
 
     pointService.adjust(userId, saved.getId(), delta);
@@ -265,8 +250,8 @@ public class AdminGameAdjustmentService {
         saved.getId(),
         GameAdjustmentKind.POINTS,
         delta,
-        new PointsSnapshot(allTimeBefore, thisWeekBefore),
-        new PointsSnapshot(allTimeAfter, thisWeekAfter),
+        new PointsSnapshot(allTimeBefore),
+        new PointsSnapshot(allTimeAfter),
         false,
         saved.getCreatedAt());
   }
@@ -589,27 +574,6 @@ public class AdminGameAdjustmentService {
         .getSingleResult();
   }
 
-  private long rawWeekPoints(UUID userId, WeekWindow week) {
-    return pointTransactions
-        .sumPoints(
-            List.of(userId),
-            week.startDate().atStartOfDay(week.zone()).toInstant(),
-            week.endDate().atStartOfDay(week.zone()).toInstant())
-        .stream()
-        .map(PointSum::getPoints)
-        .filter(Objects::nonNull)
-        .findFirst()
-        .orElse(0L);
-  }
-
-  private WeekWindow currentWeekWindow() {
-    ZoneId zone = properties.leaderboard().zone();
-    ZonedDateTime now = clock.instant().atZone(zone);
-    LocalDate weekStart =
-        now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toLocalDate();
-    return new WeekWindow(zone, weekStart, weekStart.plusWeeks(1));
-  }
-
   private static StreakResponse computeStreakResponse(Streak streak, LocalDate today) {
     LocalDate last = streak.getLastCompletedDate();
     boolean todayCompleted = today.equals(last);
@@ -626,10 +590,9 @@ public class AdminGameAdjustmentService {
     };
   }
 
-  private static Map<String, Object> pointsStateMap(long allTime, long thisWeek) {
+  private static Map<String, Object> pointsStateMap(long allTime) {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("allTime", allTime);
-    m.put("thisWeek", thisWeek);
     return m;
   }
 
@@ -664,8 +627,7 @@ public class AdminGameAdjustmentService {
 
   private static PointsSnapshot toPointsSnapshot(Map<String, Object> map) {
     long allTime = ((Number) map.getOrDefault("allTime", 0L)).longValue();
-    long thisWeek = ((Number) map.getOrDefault("thisWeek", 0L)).longValue();
-    return new PointsSnapshot(allTime, thisWeek);
+    return new PointsSnapshot(allTime);
   }
 
   @SuppressWarnings("unchecked")
@@ -728,8 +690,6 @@ public class AdminGameAdjustmentService {
       throw new IllegalStateException("SHA-256 unavailable", e);
     }
   }
-
-  private record WeekWindow(ZoneId zone, LocalDate startDate, LocalDate endDate) {}
 
   private record StreakWindow(LocalDate today, LocalDate windowStart) {}
 

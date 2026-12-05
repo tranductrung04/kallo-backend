@@ -59,16 +59,15 @@ class LeaderboardServiceImplTest {
         settings(ME, true), settings(FRIEND, true)));
     var mePoints = sum(ME, 20);
     var friendPoints = sum(FRIEND, 20);
-    when(points.sumPoints(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any(),
-        org.mockito.ArgumentMatchers.any())).thenReturn(List.of(mePoints, friendPoints));
+    when(points.sumAllByUsers(org.mockito.ArgumentMatchers.anyList()))
+        .thenReturn(List.of(mePoints, friendPoints));
   }
 
   @Test
-  void ranksTiesAndUsesConfiguredMondayPeriod() {
+  void ranksTiesAndUsesAllTimePoints() {
     LeaderboardResponse response = service.get(ME, LeaderboardMetric.POINTS);
 
-    assertThat(response.period().from()).isEqualTo(Instant.parse("2026-11-15T17:00:00Z"));
-    assertThat(response.period().to()).isEqualTo(Instant.parse("2026-11-22T17:00:00Z"));
+    assertThat(response.period()).isNull();
     assertThat(response.entries()).extracting("rank").containsExactly(1L, 1L);
     assertThat(response.me().value()).isEqualTo(20);
   }
@@ -84,11 +83,11 @@ class LeaderboardServiceImplTest {
   }
 
   @Test
-  void clampsNegativeWeeklyPointsToZero() {
+  void clampsNegativeTotalPointsToZero() {
     var negative = sum(ME, -35);
     var positive = sum(FRIEND, 15);
-    when(points.sumPoints(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.any(),
-        org.mockito.ArgumentMatchers.any())).thenReturn(List.of(negative, positive));
+    when(points.sumAllByUsers(org.mockito.ArgumentMatchers.anyList()))
+        .thenReturn(List.of(negative, positive));
 
     LeaderboardResponse response = service.get(ME, LeaderboardMetric.POINTS);
 

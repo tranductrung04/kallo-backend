@@ -37,7 +37,12 @@ public class GameNotifierImpl implements GameNotifier {
     badgePayload.put("id", event.badgeId());
     if (badge != null) {
       badgePayload.put("name", badge.getName());
-      badgePayload.put("iconKey", badge.getIconKey());
+      if (badge.getRuleType() != null) {
+        badgePayload.put("ruleType", badge.getRuleType().name());
+      }
+      if (badge.getThreshold() != null) {
+        badgePayload.put("threshold", badge.getThreshold());
+      }
     }
     Map<String, Object> payload = Map.of("badge", badgePayload, "points", event.points());
     publish(event.userId(), "BADGE_EARNED", payload, NotificationType.BADGE_EARNED,
