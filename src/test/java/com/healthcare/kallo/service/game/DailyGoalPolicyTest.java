@@ -42,6 +42,18 @@ class DailyGoalPolicyTest {
   }
 
   @Test
+  void streakOnlyRequiresMinimumMealsLogged() {
+    var streakPolicy = new DailyGoalPolicy(1, 10);
+    assertThat(streakPolicy.isStreakMet(new DailyProgress(null, 1, 450, 2_180, 0, null, 0, null)))
+        .isTrue();
+    assertThat(streakPolicy.isStreakMet(new DailyProgress(null, 1, null, null, 0, null, 0, null)))
+        .isTrue();
+    assertThat(streakPolicy.isStreakMet(new DailyProgress(null, 0, 2_000, 2_000, 0, null, 0, null)))
+        .isFalse();
+    assertThat(streakPolicy.isStreakMet(null)).isFalse();
+  }
+
+  @Test
   void validatesConstructorArguments() {
     assertThatIllegalArgumentException().isThrownBy(() -> new DailyGoalPolicy(0, 10));
     assertThatIllegalArgumentException().isThrownBy(() -> new DailyGoalPolicy(2, -1));

@@ -13,6 +13,10 @@ public final class DailyGoalPolicy {
     this.calorieTolerancePercent = calorieTolerancePercent;
   }
 
+  public boolean isStreakMet(DailyProgress progress) {
+    return progress != null && progress.mealsLogged() >= minimumMeals;
+  }
+
   public boolean isMet(DailyProgress progress) {
     return progress != null
         && isMet(progress.mealsLogged(), progress.caloriesIn(), progress.calorieGoal());
