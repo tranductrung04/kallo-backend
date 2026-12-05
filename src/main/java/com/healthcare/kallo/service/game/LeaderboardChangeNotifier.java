@@ -86,7 +86,7 @@ public class LeaderboardChangeNotifier implements SmartLifecycle {
   }
 
   private boolean shares(UserGameSettings settings, LeaderboardMetric metric) {
-    if (settings == null) return metric != LeaderboardMetric.STEPS;
+    if (settings == null) return true;
     return switch (metric) {
       case STREAK -> settings.isShareStreak();
       case POINTS -> settings.isSharePoints();

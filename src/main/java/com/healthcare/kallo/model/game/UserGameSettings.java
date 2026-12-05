@@ -36,7 +36,7 @@ public class UserGameSettings {
   private boolean sharePoints = true;
 
   @Column(name = "share_steps", nullable = false)
-  private boolean shareSteps;
+  private boolean shareSteps = true;
 
   @CreatedDate
   @Column(nullable = false, updatable = false)

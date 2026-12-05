@@ -168,7 +168,7 @@ public class LeaderboardServiceImpl implements LeaderboardService {
   }
 
   private boolean shares(UserGameSettings setting, LeaderboardMetric metric) {
-    if (setting == null) return metric != LeaderboardMetric.STEPS;
+    if (setting == null) return true;
     return switch (metric) {
       case STREAK -> setting.isShareStreak();
       case POINTS -> setting.isSharePoints();
