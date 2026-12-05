@@ -37,7 +37,7 @@ public class StreakEffectiveDates {
           && daily.localDate() != null
           && !daily.localDate().isBefore(from)
           && !daily.localDate().isAfter(today)
-          && goalPolicy.isMet(daily)) {
+          && goalPolicy.isStreakMet(daily)) {
         metDates.add(daily.localDate());
       }
     }

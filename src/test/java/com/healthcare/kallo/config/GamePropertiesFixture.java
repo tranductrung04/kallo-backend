@@ -9,7 +9,7 @@ public final class GamePropertiesFixture {
 
   public static GameProperties defaults() {
     return new GameProperties(
-        new GameProperties.DailyGoal(2, 10),
+        new GameProperties.DailyGoal(1, 10),
         new GameProperties.Streak(400),
         new GameProperties.Leaderboard(ZoneId.of("Asia/Ho_Chi_Minh"), false, Duration.ofMillis(500)),
         new GameProperties.Friend(200, 50, Duration.ofHours(24), 20, Duration.ofHours(1), Duration.ofDays(30)),

@@ -52,7 +52,7 @@ class StreakServiceImplTest {
     var clock = Clock.fixed(Instant.parse("2026-11-13T17:00:00Z"), ZoneOffset.UTC);
     var resolver = new UserDayResolver(clock);
     var properties = defaults();
-    var effectiveDates = new StreakEffectiveDates(progress, new DailyGoalPolicy(2, 10), overrides);
+    var effectiveDates = new StreakEffectiveDates(progress, new DailyGoalPolicy(1, 10), overrides);
     service = new StreakServiceImpl(streaks, users, effectiveDates, resolver,
         properties, new StreakCalculator(), badges, leaderboard);
   }
@@ -139,5 +139,22 @@ class StreakServiceImplTest {
 
     service.recompute(USER_ID, true);
     verify(streaks).upsert(USER_ID, 2, 2, TODAY);
+  }
+
+  @Test
+  void recomputeCountsSingleLoggedMealTowardStreakRegardlessOfCalories() {
+    Streak existing = new Streak();
+    existing.setUserId(USER_ID);
+    existing.setLongestStreak(0);
+    when(streaks.findByUserIdForUpdate(USER_ID)).thenReturn(Optional.of(existing));
+    when(overrides.findInRange(eq(USER_ID), eq(TODAY.minusDays(399)), eq(TODAY)))
+        .thenReturn(List.of());
+    when(progress.findRange(eq(USER_ID), eq(TODAY.minusDays(399)), eq(TODAY)))
+        .thenReturn(List.of(
+            new DailyProgress(TODAY, 1, 450, 2_180, 0, null, 0, null)));
+
+    service.recompute(USER_ID);
+
+    verify(streaks).upsert(USER_ID, 1, 1, TODAY);
   }
 }

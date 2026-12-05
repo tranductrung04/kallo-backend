@@ -179,7 +179,7 @@ app:
       voice-parse-per-minute: ${NUTRI_RATE_LIMIT_VOICE_PARSE_PER_MINUTE:15}
   game:
     daily-goal:
-      min-meals: ${APP_GAME_DAILY_GOAL_MIN_MEALS:2}
+      min-meals: ${APP_GAME_DAILY_GOAL_MIN_MEALS:1}
       calorie-tolerance-percent: ${APP_GAME_DAILY_GOAL_CALORIE_TOLERANCE_PERCENT:10}
     streak:
       window-days: ${APP_GAME_STREAK_WINDOW_DAYS:400}
