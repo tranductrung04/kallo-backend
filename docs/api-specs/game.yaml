@@ -761,7 +761,7 @@ x-websocket:
       payload: {}
   events:
     - destination: /user/queue/game-events
-      types: [FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED, BADGE_EARNED]
+      types: [FRIEND_REQUEST_RECEIVED, FRIEND_REQUEST_ACCEPTED, FRIEND_REQUEST_DECLINED, FRIEND_REQUEST_CANCELLED, FRIEND_REMOVED, BADGE_EARNED, FRIEND_OVERTAKE]
       payloads:
         FRIEND_REQUEST_RECEIVED:
           type: object
@@ -774,6 +774,35 @@ x-websocket:
               properties:
                 id: { type: string, format: uuid }
         FRIEND_REQUEST_ACCEPTED:
+          type: object
+          required: [user]
+          properties:
+            user:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, format: uuid }
+        FRIEND_REQUEST_DECLINED:
+          type: object
+          required: [requestId, user]
+          properties:
+            requestId: { type: string, format: uuid }
+            user:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, format: uuid }
+        FRIEND_REQUEST_CANCELLED:
+          type: object
+          required: [requestId, user]
+          properties:
+            requestId: { type: string, format: uuid }
+            user:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, format: uuid }
+        FRIEND_REMOVED:
           type: object
           required: [user]
           properties:
@@ -795,8 +824,21 @@ x-websocket:
                 name: { type: string }
                 iconKey: { type: [string, 'null'] }
             points: { type: integer }
+        FRIEND_OVERTAKE:
+          type: object
+          required: [metric, overtaker, overtakerValue, yourValue]
+          properties:
+            metric: { type: string, enum: [POINTS] }
+            overtaker:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, format: uuid }
+                displayName: { type: string }
+            overtakerValue: { type: integer, format: int64 }
+            yourValue: { type: integer, format: int64 }
     - destination: /user/queue/leaderboard
-      types: [LEADERBOARD_UPDATE]
+      types: [LEADERBOARD_UPDATE, LEADERBOARD_VISIBILITY_CHANGED]
       payloads:
         LEADERBOARD_UPDATE:
           type: object
@@ -805,3 +847,11 @@ x-websocket:
             metric: { type: string, enum: [STREAK, POINTS, STEPS] }
             userId: { type: string, format: uuid }
             value: { type: integer, format: int64 }
+        LEADERBOARD_VISIBILITY_CHANGED:
+          type: object
+          required: [metric, userId, visible, value]
+          properties:
+            metric: { type: string, enum: [STREAK, POINTS, STEPS] }
+            userId: { type: string, format: uuid }
+            visible: { type: boolean }
+            value: { type: [integer, 'null'], format: int64 }

@@ -25,10 +25,13 @@ public class GameEventListener {
 
   private final StreakService streaks;
   private final BadgeService badges;
+  private final LeaderboardChangeNotifier leaderboard;
 
-  public GameEventListener(StreakService streaks, BadgeService badges) {
+  public GameEventListener(
+      StreakService streaks, BadgeService badges, LeaderboardChangeNotifier leaderboard) {
     this.streaks = streaks;
     this.badges = badges;
+    this.leaderboard = leaderboard;
   }
 
   @Async("gameTaskExecutor")
@@ -39,6 +42,11 @@ public class GameEventListener {
       badges.evaluate(event.userId(), DAILY_PROGRESS_RULES);
     } catch (RuntimeException exception) {
       log.warn("GAME streak/badge recompute failed for user {}", event.userId(), exception);
+    }
+    try {
+      leaderboard.stepsChanged(event.userId(), event.localDate());
+    } catch (RuntimeException exception) {
+      log.warn("GAME steps leaderboard update failed for user {}", event.userId(), exception);
     }
   }
 

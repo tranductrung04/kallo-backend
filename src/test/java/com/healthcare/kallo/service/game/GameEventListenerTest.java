@@ -14,7 +14,8 @@ class GameEventListenerTest {
   void recomputesStreakForChangedDate() {
     StreakService service = Mockito.mock(StreakService.class);
     BadgeService badges = Mockito.mock(BadgeService.class);
-    GameEventListener listener = new GameEventListener(service, badges);
+    LeaderboardChangeNotifier leaderboard = Mockito.mock(LeaderboardChangeNotifier.class);
+    GameEventListener listener = new GameEventListener(service, badges, leaderboard);
     UUID userId = UUID.randomUUID();
     LocalDate date = LocalDate.of(2026, 11, 13);
 
@@ -22,6 +23,7 @@ class GameEventListenerTest {
 
     verify(service).recompute(userId);
     verify(badges).evaluate(org.mockito.ArgumentMatchers.eq(userId), org.mockito.ArgumentMatchers.anyCollection());
+    verify(leaderboard).stepsChanged(userId, date);
   }
 
   @Test
