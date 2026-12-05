@@ -82,7 +82,8 @@ public class LeaderboardServiceImpl implements LeaderboardService {
       throw new BusinessException(ErrorCode.INVALID_PARAMETER);
     }
     User user = users.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    return values(Map.of(userId, user), metric, period()).getOrDefault(userId, 0L);
+    Period period = metric == LeaderboardMetric.STEPS ? period() : null;
+    return values(Map.of(userId, user), metric, period).getOrDefault(userId, 0L);
   }
 
   @Override
@@ -104,7 +105,7 @@ public class LeaderboardServiceImpl implements LeaderboardService {
     usersById.keySet().removeIf(id -> !id.equals(userId) && !shares(settingsById.get(id), metric));
     usersById.putIfAbsent(userId, current);
 
-    Period period = period();
+    Period period = metric == LeaderboardMetric.STEPS ? period() : null;
     Map<UUID, Long> values = values(usersById, metric, period);
     List<LeaderboardEntryResponse> ranked = usersById.values().stream()
         .map(user -> new ScoredUser(user, values.getOrDefault(user.getId(), 0L)))
@@ -128,13 +129,14 @@ public class LeaderboardServiceImpl implements LeaderboardService {
     LeaderboardEntryResponse me = ranked.stream().filter(entry -> entry.userId().equals(userId)).findFirst()
         .orElseThrow();
     return new LeaderboardResponse(metric,
-        new LeaderboardResponse.Period(period.from(), period.to()), me, ranked.stream().limit(MAX_ENTRIES).toList());
+        period == null ? null : new LeaderboardResponse.Period(period.from(), period.to()),
+        me, ranked.stream().limit(MAX_ENTRIES).toList());
   }
 
   private Map<UUID, Long> values(Map<UUID, User> usersById, LeaderboardMetric metric, Period period) {
     Set<UUID> ids = usersById.keySet();
     if (metric == LeaderboardMetric.POINTS) {
-      return points.sumPoints(List.copyOf(ids), period.from(), period.to()).stream()
+      return points.sumAllByUsers(List.copyOf(ids)).stream()
           .collect(Collectors.toMap(PointTransactionRepository.PointSum::getUserId,
               value -> value.getPoints() == null ? 0L : Math.max(0L, value.getPoints())));
     }

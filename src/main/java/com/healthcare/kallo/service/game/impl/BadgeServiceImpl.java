@@ -120,8 +120,14 @@ public class BadgeServiceImpl implements BadgeService {
         .sorted(Comparator.comparingInt(Badge::getSortOrder).thenComparing(Badge::getName))
         .map(badge -> {
           UserBadge userBadge = earned.get(badge.getId());
-          return new BadgeResponse(badge.getId(), badge.getName(), badge.getDescription(),
-              badge.getIconKey(), badge.getPoints(), userBadge != null,
+          return new BadgeResponse(
+              badge.getId(),
+              badge.getName(),
+              badge.getDescription(),
+              badge.getRuleType(),
+              badge.getThreshold(),
+              badge.getPoints(),
+              userBadge != null,
               userBadge == null ? null : userBadge.getEarnedAt());
         }).toList();
   }

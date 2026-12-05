@@ -46,7 +46,7 @@ class AdminBadgeServiceImplTest {
   void g4RejectsFirstLogWithThresholdOtherThanOne() {
     CreateBadgeRequest req =
         new CreateBadgeRequest(
-            "First", "Desc", null, BadgeRuleType.FIRST_LOG, 5, 10, true, null);
+            "First", "Desc", BadgeRuleType.FIRST_LOG, 5, 10, true, null);
     assertThatThrownBy(() -> service.create(ACTOR_ID, req, "127.0.0.1"))
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
@@ -57,7 +57,7 @@ class AdminBadgeServiceImplTest {
   void g5AssignsAutoSortOrderAndRecordsAuditWithName() {
     CreateBadgeRequest req =
         new CreateBadgeRequest(
-            "14d Streak", "Desc", null, BadgeRuleType.STREAK_DAYS, 14, 30, true, null);
+            "14d Streak", "Desc", BadgeRuleType.STREAK_DAYS, 14, 30, true, null);
     when(badges.findMaxSortOrder()).thenReturn(8);
     when(badges.saveAndFlush(any(Badge.class))).thenAnswer(inv -> {
       Badge b = inv.getArgument(0);
@@ -87,7 +87,7 @@ class AdminBadgeServiceImplTest {
 
     UpdateBadgeRequest stale =
         new UpdateBadgeRequest(
-            1, "Streak 7", "Desc", "icon", BadgeRuleType.STREAK_DAYS, 7, 20, true, 2, null);
+            1, "Streak 7", "Desc", BadgeRuleType.STREAK_DAYS, 7, 20, true, 2, null);
     assertThatThrownBy(() -> service.update(ACTOR_ID, id, stale, "127.0.0.1"))
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
@@ -96,7 +96,7 @@ class AdminBadgeServiceImplTest {
     when(userBadges.countByBadgeId(id)).thenReturn(3L);
     UpdateBadgeRequest changeRule =
         new UpdateBadgeRequest(
-            2, "Streak 7", "Desc", "icon", BadgeRuleType.STREAK_DAYS, 10, 20, true, 2, "Change threshold");
+            2, "Streak 7", "Desc", BadgeRuleType.STREAK_DAYS, 10, 20, true, 2, "Change threshold");
     assertThatThrownBy(() -> service.update(ACTOR_ID, id, changeRule, "127.0.0.1"))
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
@@ -104,7 +104,7 @@ class AdminBadgeServiceImplTest {
 
     UpdateBadgeRequest noop =
         new UpdateBadgeRequest(
-            2, "Streak 7", "Desc", "icon", BadgeRuleType.STREAK_DAYS, 7, 20, true, 2, null);
+            2, "Streak 7", "Desc", BadgeRuleType.STREAK_DAYS, 7, 20, true, 2, null);
     AdminBadgeResponse res = service.update(ACTOR_ID, id, noop, "127.0.0.1");
     assertThat(res.locked()).isTrue();
     verify(badges, never()).saveAndFlush(any());
@@ -135,7 +135,6 @@ class AdminBadgeServiceImplTest {
     b.setId(id);
     b.setName(name);
     b.setDescription("Desc");
-    b.setIconKey("icon");
     b.setRuleType(ruleType);
     b.setThreshold(threshold);
     b.setPoints(20);

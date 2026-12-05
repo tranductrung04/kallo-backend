@@ -100,7 +100,6 @@ class AdminGameAdjustmentServiceTest {
         auditService,
         new UserDayResolver(FIXED_CLOCK),
         props,
-        FIXED_CLOCK,
         entityManager);
   }
 

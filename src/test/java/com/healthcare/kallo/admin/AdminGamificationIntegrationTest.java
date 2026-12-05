@@ -116,10 +116,13 @@ class AdminGamificationIntegrationTest {
 
   @Test
   void migrationV6ConstraintsSeedDataAndAuthorizationAreEnforced() throws Exception {
-    // 1. Seed badges intact
-    assertThat(badges.count()).isGreaterThanOrEqualTo(5);
+    // 1. Seed badges intact across all 11 rule types
+    assertThat(badges.count()).isGreaterThanOrEqualTo(13);
     assertThat(badges.findByRuleTypeAndThreshold(BadgeRuleType.FIRST_LOG, 1)).isPresent();
     assertThat(badges.findByRuleTypeAndThreshold(BadgeRuleType.STREAK_DAYS, 7)).isPresent();
+    assertThat(badges.findAll())
+        .extracting(Badge::getRuleType)
+        .containsAll(java.util.List.of(BadgeRuleType.values()));
 
     // 2. V6 indexes & constraints exist
     Integer idxUserBadges =
@@ -221,7 +224,6 @@ class AdminGamificationIntegrationTest {
                         {
                           "name": "%s",
                           "description": "Reach a 14-day streak",
-                          "iconKey": "cup",
                           "ruleType": "STREAK_DAYS",
                           "threshold": 14,
                           "points": 40,
@@ -247,7 +249,6 @@ class AdminGamificationIntegrationTest {
                       "version": %d,
                       "name": "%s",
                       "description": "Reach a 14-day streak",
-                      "iconKey": "cup",
                       "ruleType": "STREAK_DAYS",
                       "threshold": 14,
                       "points": 40,
@@ -270,7 +271,6 @@ class AdminGamificationIntegrationTest {
                       "version": 999,
                       "name": "Updated Cup",
                       "description": "Reach a 14-day streak",
-                      "iconKey": "cup",
                       "ruleType": "STREAK_DAYS",
                       "threshold": 14,
                       "points": 40,

@@ -257,7 +257,7 @@ class GamePersistenceIntegrationTest extends ActIntegrationTestBase {
 
     mockMvc.perform(get("/api/badges").header("Authorization", "Bearer " + accessToken(user)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.length()").value(5))
+        .andExpect(jsonPath("$.data.length()").value(13))
         .andExpect(jsonPath("$.data[0].id").value(badge.getId().toString()))
         .andExpect(jsonPath("$.data[0].earned").value(true));
   }

@@ -8,7 +8,6 @@ public record AdminBadgeResponse(
     UUID id,
     String name,
     String description,
-    String iconKey,
     BadgeRuleType ruleType,
     Integer threshold,
     int points,

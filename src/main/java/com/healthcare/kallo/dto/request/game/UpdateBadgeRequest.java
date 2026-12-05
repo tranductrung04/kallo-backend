@@ -13,7 +13,6 @@ public record UpdateBadgeRequest(
     @NotNull Integer version,
     @NotBlank @Size(max = 100) String name,
     @NotBlank @Size(max = 500) String description,
-    @Size(max = 200) String iconKey,
     @NotNull BadgeRuleType ruleType,
     Integer threshold,
     @NotNull @Min(0) @Max(10000) Integer points,

@@ -13,5 +13,5 @@ public record AdminPointsAdjustmentResponse(
     boolean replayed,
     Instant createdAt) {
 
-  public record PointsSnapshot(long allTime, long thisWeek) {}
+  public record PointsSnapshot(long allTime) {}
 }

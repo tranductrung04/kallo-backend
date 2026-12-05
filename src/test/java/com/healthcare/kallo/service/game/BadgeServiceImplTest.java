@@ -70,6 +70,8 @@ class BadgeServiceImplTest {
 
     List<BadgeResponse> earnerList = service.list(earnerId);
     assertThat(earnerList).extracting(BadgeResponse::name).containsExactly("FIRST_LOG", "OLD_SEASON");
+    assertThat(earnerList.get(0).ruleType()).isEqualTo(BadgeRuleType.STREAK_DAYS);
+    assertThat(earnerList.get(0).threshold()).isEqualTo(7);
     assertThat(earnerList.get(1).earned()).isTrue();
     assertThat(earnerList.get(1).earnedAt()).isEqualTo(Instant.parse("2026-10-01T00:00:00Z"));
 
