@@ -6,7 +6,7 @@ info:
     API Sinh Thực đơn Cá nhân hóa 1-7 ngày, Đổi món Tương đương & Áp dụng vào Nhật ký `NUTRI` (`FR-PLAN-01` … `FR-PLAN-06`).
 
     ### Tính năng chính:
-    1. **Sinh thực đơn 3 pha (`POST /api/meal-plans/generate`):** Hỗ trợ `DAILY` (`days=1`) hoặc `WEEKLY` (`days=2..7`), đảm bảo tổng calo mỗi ngày nằm trong `±5%` mục tiêu, lọc cứng dị ứng (`user_allergies` $\leftrightarrow$ `food_ingredients`), kiểm soát ngân sách (`maxBudgetVnd`, loại món giá `NULL`), và đa dạng món theo lịch sử 2 ngày gần nhất.
+    1. **Sinh thực đơn 3 pha (`POST /api/meal-plans/generate`):** Hỗ trợ `DAILY` (`days=1`) hoặc `WEEKLY` (`days=2..7`), đảm bảo tổng calo mỗi ngày nằm trong `±5%` mục tiêu, lọc cứng dị ứng (`user_allergies` $\leftrightarrow$ `food_ingredients`), kiểm soát ngân sách (`maxBudgetVnd`, cho phép dung sai mềm `+100,000 VND`, loại món giá `NULL`), và đa dạng món theo lịch sử 2 ngày gần nhất.
     2. **Ưu tiên an toàn y tế & cá nhân hóa vector 12 chiều:** Áp dụng mặt nạ bệnh mạn tính (`DIABETES*`, `HYPERTENSION`, `GOUT`, `CHRONIC_KIDNEY_DISEASE`) từ `user_chronic_conditions` lên `preference_vector` kèm cảnh báo `medicalWarning`.
     3. **Đổi món (`swap`):** Đổi 1 item cùng `mealType`, bảo toàn ràng buộc đường, ngân sách và dung sai calo ngày.
     4. **Áp dụng vào `NUTRI` (`apply`):** Chuyển thực đơn `SAVED` thành nhật ký `user_food_logs` (`source = MEAL_PLAN`), đồng bộ `daily_summaries`, `GAME` streak và `SYS` alert.
@@ -43,6 +43,12 @@ paths:
       responses:
         '201':
           description: Sinh thực đơn DRAFT thành công
+          headers:
+            Location:
+              description: URI của thực đơn vừa tạo (`/api/meal-plans/{id}`)
+              schema:
+                type: string
+                format: uri-reference
           content:
             application/json:
               schema:
@@ -51,6 +57,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
         '404':
           $ref: '#/components/responses/ProfileNotFound'
         '422':
@@ -59,7 +67,7 @@ paths:
   /api/meal-plans/{id}/save:
     post:
       tags: [Meal plans]
-      summary: Lưu thực đơn (DRAFT -> SAVED)
+      summary: Lưu thực đơn (DRAFT -> SAVED, idempotent nếu đã SAVED)
       parameters:
         - $ref: '#/components/parameters/PlanId'
       responses:
@@ -69,8 +77,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseMealPlan'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
         '404':
           $ref: '#/components/responses/MealPlanNotFound'
         '409':
@@ -83,12 +95,14 @@ paths:
       parameters:
         - name: page
           in: query
+          description: Số trang (`>= 0`; giá trị âm tự động ép về `0`)
           schema:
             type: integer
             minimum: 0
             default: 0
         - name: size
           in: query
+          description: Số phần tử mỗi trang (`1..50`; giá trị ngoài khoảng tự động ép về `[1, 50]`)
           schema:
             type: integer
             minimum: 1
@@ -101,8 +115,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponsePageMealPlanSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
 
   /api/meal-plans/{id}:
     get:
@@ -117,8 +135,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseMealPlan'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
         '404':
           $ref: '#/components/responses/MealPlanNotFound'
     delete:
@@ -129,8 +151,12 @@ paths:
       responses:
         '204':
           description: Xóa thực đơn thành công
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
         '404':
           $ref: '#/components/responses/MealPlanNotFound'
 
@@ -156,10 +182,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseMealPlan'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
         '404':
-          $ref: '#/components/responses/MealPlanOrItemNotFound'
+          $ref: '#/components/responses/MealPlanOrProfileNotFound'
         '409':
           $ref: '#/components/responses/PlanAlreadyApplied'
         '422':
@@ -170,7 +200,7 @@ paths:
       tags: [Meal plans]
       summary: Áp dụng thực đơn SAVED vào nhật ký NUTRI (user_food_logs)
       description: |
-        Áp dụng toàn bộ thực đơn (hoặc riêng 1 `dayIndex` với thực đơn `WEEKLY`) vào ngày đích (`date`, mặc định `planDate`).
+        Áp dụng toàn bộ thực đơn (hoặc riêng 1 `dayIndex`) vào ngày đích (`date`, mặc định `planDate`).
         Rà soát lại dị ứng và quy tắc tiểu đường trước khi ghi, từ chối nếu bữa đích đã có log (`409 MEAL_LOG_ALREADY_EXISTS`).
       parameters:
         - $ref: '#/components/parameters/PlanId'
@@ -182,7 +212,7 @@ paths:
             format: date
         - name: dayIndex
           in: query
-          description: Chỉ áp dụng một ngày cụ thể (`1..7`) trong thực đơn `WEEKLY`
+          description: Chỉ áp dụng một ngày cụ thể (`1..plan.daysCount`, cũng chấp nhận `1` với thực đơn `DAILY`)
           schema:
             type: integer
             minimum: 1
@@ -195,11 +225,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiResponseMealPlan'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          $ref: '#/components/responses/ApplyBadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ApplyForbidden'
         '404':
-          $ref: '#/components/responses/MealPlanOrItemNotFound'
+          $ref: '#/components/responses/ApplyNotFound'
         '409':
           $ref: '#/components/responses/ApplyConflict'
         '422':
@@ -232,7 +264,12 @@ components:
 
   responses:
     BadRequest:
-      description: Dữ liệu đầu vào không hợp lệ (`VALIDATION_ERROR`, `INVALID_PARAMETER`)
+      description: Dữ liệu đầu vào không hợp lệ (`VALIDATION_ERROR`, `MALFORMED_REQUEST`, `INVALID_PARAMETER`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    ApplyBadRequest:
+      description: Dữ liệu không hợp lệ hoặc món đã bị xóa/khẩu phần không hợp lệ (`VALIDATION_ERROR`, `INVALID_PARAMETER`, `FOOD_ITEM_DELETED`, `INVALID_SERVING_AMOUNT`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiResponseError' }
@@ -241,8 +278,18 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiResponseError' }
+    EmailNotVerified:
+      description: Email chưa xác minh (`EMAIL_NOT_VERIFIED`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    ApplyForbidden:
+      description: Email chưa xác minh (`EMAIL_NOT_VERIFIED`) hoặc không có quyền truy cập món ăn cá nhân của người dùng khác (`FORBIDDEN_FOOD_ACCESS`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
     ProfileNotFound:
-      description: Người dùng chưa tạo hồ sơ sức khỏe (`PROFILE_NOT_FOUND`)
+      description: Không tìm thấy tài khoản (`NOT_FOUND`) hoặc hồ sơ sức khỏe (`PROFILE_NOT_FOUND`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiResponseError' }
@@ -251,8 +298,13 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiResponseError' }
-    MealPlanOrItemNotFound:
-      description: Không tìm thấy thực đơn hoặc món (`MEAL_PLAN_NOT_FOUND`, `MEAL_PLAN_ITEM_NOT_FOUND`)
+    MealPlanOrProfileNotFound:
+      description: Không tìm thấy thực đơn, món hoặc hồ sơ sức khỏe (`MEAL_PLAN_NOT_FOUND`, `MEAL_PLAN_ITEM_NOT_FOUND`, `PROFILE_NOT_FOUND`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    ApplyNotFound:
+      description: Không tìm thấy thực đơn, món, người dùng hoặc log (`MEAL_PLAN_NOT_FOUND`, `MEAL_PLAN_ITEM_NOT_FOUND`, `NOT_FOUND`, `FOOD_NOT_FOUND`, `FOOD_LOG_NOT_FOUND`)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiResponseError' }
@@ -296,13 +348,14 @@ components:
       required: [planDate]
       properties:
         planDate: { type: string, format: date }
-        days: { type: integer, minimum: 1, maximum: 7, default: 1 }
+        days: { type: integer, minimum: 1, maximum: 7, default: 1, nullable: true }
         calorieTargetOverride: { type: integer, minimum: 1, nullable: true }
         maxBudgetVnd: { type: integer, minimum: 1, nullable: true }
         excludedFoodIds:
           type: array
+          nullable: true
           items: { type: string, format: uuid }
-        includeCustomFoods: { type: boolean, default: true }
+        includeCustomFoods: { type: boolean, default: true, nullable: true }
         name: { type: string, maxLength: 150, nullable: true }
 
     SwapMealPlanItemRequest:
@@ -311,6 +364,7 @@ components:
         maxBudgetVndOverride: { type: integer, minimum: 1, nullable: true }
         excludedFoodIds:
           type: array
+          nullable: true
           items: { type: string, format: uuid }
 
     MealPlanItemResponse:

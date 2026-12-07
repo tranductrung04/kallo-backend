@@ -51,13 +51,17 @@ paths:
 
         Các sự kiện (`event:`), mỗi sự kiện có `data:` là JSON:
         - `meta`: `{conversationId, userMessageId, assistantMessageId}`, luôn là sự kiện đầu tiên.
-        - `delta`: `{text}`, một đoạn nội dung mới. Nếu user có khai báo dị ứng, backend giữ lại
-          nội dung đến khi kiểm tra xong nên không gửi `delta`; client lấy nội dung từ `done`.
+        - `delta`: `{text}`, một đoạn nội dung mới. Nếu user có khai báo dị ứng, backend buffer theo
+          ranh giới câu (`\n` hoặc `[.!?]\s+`) để kiểm tra an toàn trước khi phát từng câu qua `delta`.
+          Nếu phát hiện dị ứng ở một câu, backend dừng gửi `delta` và gửi sự kiện `replace` khi hoàn tất.
+          Nếu có phần khuyến cáo y tế được nối thêm sau khi stream kết thúc, server gửi thêm một `delta` chứa phần nối thêm.
+          Nếu guardrail đầu vào chặn câu hỏi (tự hại/rối loạn ăn uống, cấp cứu, ngoài phạm vi...), server bỏ qua LLM và phát `meta`, một `delta` trả lời an toàn rồi `done`.
         - `replace`: `{text}`, thay toàn bộ nội dung đã hiển thị khi guardrail đầu ra phát hiện vi phạm.
         - `done`: `ChatReply` (cùng cấu trúc với response của `POST /api/chat/messages`), kết thúc stream.
-        - `error`: `{code, message}`, kết thúc stream; tin ASSISTANT chuyển `FAILED`.
+        - `error`: `{code, message}` (`code` có thể là `CHAT_AI_TIMEOUT`, `CHAT_AI_UNAVAILABLE`, `CHAT_AI_INVALID_RESPONSE`, `CHAT_CONVERSATION_BUSY`, `CHAT_AI_OUTPUT_TOO_LARGE`, `CHAT_STREAM_FAILED`; `message` mặc định `"Chat stream failed"`), kết thúc stream; tin ASSISTANT chuyển `FAILED`.
         Ngoài ra server gửi comment `: connected` khi mở kết nối và `: ping` mỗi 15 giây
         (`app.chat.sse-heartbeat-seconds`); stream timeout mặc định 60 giây (`app.chat.sse-timeout`).
+        Giới hạn tối đa 32 luồng SSE đồng thời (`app.chat.sse-max-concurrent`); khi quá tải sẽ trả HTTP `503 CHAT_STREAM_CAPACITY` trước khi mở stream.
         Gửi lại cùng `clientMessageId` cho tin đã trả lời xong sẽ phát lại `meta`, một `delta` và `done`.
         Khi client ngắt kết nối, tin ASSISTANT được hoàn tất phía server (hoặc `FAILED`); client đồng bộ
         lại bằng `GET /api/chat/conversations/{id}/messages`. Nếu hoàn tất khi không còn kết nối,
@@ -87,7 +91,7 @@ paths:
                 data: {"text":"Hôm nay bạn còn khoảng 450 kcal..."}
 
                 event: done
-                data: {"conversationId":"550e8400-e29b-41d4-a716-446655440000","userMessage":{"id":"550e8400-e29b-41d4-a716-446655440001","role":"USER","content":"Hôm nay tôi còn bao nhiêu calo?","status":"COMPLETED","createdAt":"2026-11-16T12:30:10Z"},"assistantMessage":{"id":"550e8400-e29b-41d4-a716-446655440002","role":"ASSISTANT","content":"Hôm nay bạn còn khoảng 450 kcal...","status":"COMPLETED","createdAt":"2026-11-16T12:30:10Z"}}
+                data: {"conversationId":"550e8400-e29b-41d4-a716-446655440000","userMessage":{"id":"550e8400-e29b-41d4-a716-446655440001","role":"USER","content":"Hôm nay tôi còn bao nhiêu calo?","status":"COMPLETED","clientMessageId":"550e8400-e29b-41d4-a716-446655440099","metadata":null,"feedback":null,"createdAt":"2026-11-16T12:30:10Z"},"assistantMessage":{"id":"550e8400-e29b-41d4-a716-446655440002","role":"ASSISTANT","content":"Hôm nay bạn còn khoảng 450 kcal...","status":"COMPLETED","clientMessageId":null,"metadata":{"suggestedFoods":[],"allergenWarning":false,"disclaimerAdded":false},"feedback":null,"createdAt":"2026-11-16T12:30:10Z"}}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -95,7 +99,7 @@ paths:
         '409': { $ref: '#/components/responses/ConversationBusy' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
-        '503': { $ref: '#/components/responses/AiUnavailable' }
+        '503': { $ref: '#/components/responses/StreamUnavailable' }
   /api/chat/messages/{id}/retry:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -138,8 +142,8 @@ paths:
       tags: [Suggestions]
       summary: Gợi ý câu hỏi nhanh
       description: |
-        Trả 3 gợi ý. Nếu có tổng kết calo hôm nay thì gợi ý được cá nhân hoá (calo còn lại,
-        bữa tiếp theo theo múi giờ của user); nếu không, trả gợi ý mặc định.
+        Trả 3 gợi ý. Nếu có tổng kết calo hôm nay hoặc hồ sơ sức khoẻ (`dailyCalorieGoal`) thì gợi ý được cá nhân hoá
+        (calo còn lại, bữa tiếp theo theo múi giờ của user); nếu không, trả gợi ý mặc định.
       responses:
         '200': { $ref: '#/components/responses/SuggestionList' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -158,15 +162,17 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Conversations]
       summary: Tạo hội thoại rỗng
-      description: Tuỳ chọn; gửi tin nhắn không kèm `conversationId` cũng tự tạo hội thoại mới.
+      description: Tuỳ chọn; gửi tin nhắn không kèm `conversationId` cũng tự tạo hội thoại mới. Có áp dụng rate limit (`settings-per-minute`).
       responses:
         '201': { $ref: '#/components/responses/Conversation' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/chat/conversations/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -175,6 +181,7 @@ paths:
       summary: Xem chi tiết hội thoại
       responses:
         '200': { $ref: '#/components/responses/Conversation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -194,6 +201,7 @@ paths:
       description: Hội thoại bị ẩn ngay; job retention xoá cứng sau `app.chat.retention-days` (mặc định 30 ngày).
       responses:
         '204': { description: Đã xoá }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -281,7 +289,7 @@ components:
       description: Thiếu hoặc sai bearer token.
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     Forbidden:
-      description: Email chưa xác minh (EMAIL_NOT_VERIFIED) hoặc tài khoản bị khoá.
+      description: Email chưa xác minh (`EMAIL_NOT_VERIFIED`) hoặc không có quyền truy cập (`FORBIDDEN`). (Tài khoản bị khoá thất bại ở bước xác thực JWT và trả `401 UNAUTHORIZED`).
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     NotFound:
       description: |
@@ -291,10 +299,10 @@ components:
       description: Hội thoại đang chờ câu trả lời trước đó (CHAT_CONVERSATION_BUSY).
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     PayloadTooLarge:
-      description: Nội dung tin nhắn vượt `app.chat.max-message-length` (PAYLOAD_TOO_LARGE).
+      description: Nội dung tin nhắn vượt `app.chat.max-message-length` (PAYLOAD_TOO_LARGE) khi `max-message-length < 2000`; vượt `2000` ký tự trả `400 VALIDATION_ERROR`.
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     TooManyRequests:
-      description: Vượt hạn mức theo phút hoặc theo ngày (TOO_MANY_REQUESTS). Redis lỗi thì fail-open.
+      description: "Vượt hạn mức theo phút hoặc theo ngày (`TOO_MANY_REQUESTS`). `RateLimitFilter` (`POST /api/chat/conversations`) fail-open khi Redis lỗi và `details: null`; `ChatRateLimiter` (`messages`, `stream`, `retry`) trả `details` là số giây chờ và trả `500` nếu Redis lỗi."
       headers:
         Retry-After:
           description: Số giây cần chờ trước khi gửi lại.
@@ -307,8 +315,12 @@ components:
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     AiUnavailable:
       description: |
-        AI service lỗi hoặc circuit breaker mở (CHAT_AI_UNAVAILABLE). Tin USER vẫn được lưu,
+        AI service không khả dụng (CHAT_AI_UNAVAILABLE). Tin USER vẫn được lưu,
         tin ASSISTANT chuyển `FAILED`; `error.details` có thể chứa id tin nhắn USER.
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    StreamUnavailable:
+      description: |
+        Hết slot xử lý SSE đồng thời (`CHAT_STREAM_CAPACITY`, tối đa 32 stream) hoặc AI service không khả dụng (`CHAT_AI_UNAVAILABLE`).
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     AiTimeout:
       description: AI service quá thời gian (CHAT_AI_TIMEOUT). Tin USER vẫn được lưu, có thể retry.
@@ -374,18 +386,24 @@ components:
       type: object
       required: [name]
       properties:
+        foodId: { type: string, format: uuid }
         name: { type: string }
-        kcal: { type: [integer, 'null'] }
+        kcal: { type: integer }
     ChatMessageMetadata:
       type: object
       description: |
-        Mở rộng được. ASSISTANT `COMPLETED` có `suggestedFoods` (đã loại món chứa chất user dị ứng);
+        Mở rộng được. ASSISTANT `COMPLETED` có `suggestedFoods` (đã loại món chứa chất user dị ứng),
+        `allergenWarning`, `disclaimerAdded`, và tuỳ chọn `intent` (khi bị chặn bởi guardrail đầu vào:
+        `self_harm_or_ed`, `emergency_symptoms`, `out_of_scope`);
         ASSISTANT `FAILED` có `reason` (mã lỗi, ví dụ CHAT_AI_TIMEOUT hoặc PENDING_TIMEOUT).
       additionalProperties: true
       properties:
         suggestedFoods:
           type: array
           items: { $ref: '#/components/schemas/SuggestedFood' }
+        allergenWarning: { type: boolean }
+        disclaimerAdded: { type: boolean }
+        intent: { type: [string, 'null'] }
         reason: { type: string }
     ChatMessage:
       type: object

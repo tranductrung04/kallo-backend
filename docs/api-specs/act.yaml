@@ -3,65 +3,228 @@ info:
   title: Kallo Backend - ACT API
   version: 1.0.0
   description: |
-    API theo dõi cân nặng, hoạt động và dữ liệu sức khoẻ đồng bộ.
-    User id luôn lấy từ JWT; mọi endpoint yêu cầu email đã xác minh.
+    API theo dõi cân nặng, chỉ số vòng eo/hông (WHR), danh mục hoạt động, nhật ký vận động và dữ liệu sức khoẻ đồng bộ.
+    User id luôn lấy từ JWT; mọi endpoint yêu cầu Bearer JWT hợp lệ với `email_verified = true` (nếu chưa xác minh trả về `403 EMAIL_NOT_VERIFIED`).
 servers:
   - url: http://localhost:8080
+    description: Local Development Server
 security:
   - bearerAuth: []
 tags:
   - name: weight-logs
+    description: Ghi nhận, tra cứu, cập nhật và xoá mềm cân nặng
+  - name: body-metrics
+    description: Ghi nhận, tra cứu, cập nhật và xoá mềm chỉ số vòng eo/hông (WHR)
   - name: activity-types
+    description: Danh mục loại hình vận động và hệ số MET
   - name: activities
+    description: Ghi nhận, tra cứu, tổng hợp và xoá mềm hoạt động thể chất
   - name: health-sync
+    description: Đồng bộ bước chân và nhịp tim từ Health Connect / HealthKit / cảm biến thiết bị
+
 paths:
   /api/weight-logs:
     get:
       tags: [weight-logs]
       summary: Liệt kê cân nặng theo ngày
+      description: Mặc định lấy khoảng `[today - 90d, today]` theo múi giờ người dùng nếu không truyền `from`/`to`; tối đa 365 ngày.
       parameters:
         - $ref: '#/components/parameters/from'
         - $ref: '#/components/parameters/to'
       responses:
-        '200': { $ref: '#/components/responses/ApiResponse' }
+        '200':
+          description: Danh sách bản ghi cân nặng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseWeightLogList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [weight-logs]
-      summary: Ghi cân nặng
+      summary: Ghi cân nặng (idempotent theo clientUuid)
       requestBody: { $ref: '#/components/requestBodies/WeightCreate' }
       responses:
-        '201': { $ref: '#/components/responses/ApiResponse' }
-        '200': { description: Bản ghi trùng clientUuid, trả bản đã có }
+        '201':
+          description: Tạo mới bản ghi cân nặng thành công
+          headers:
+            Location:
+              description: URI bản ghi vừa tạo (`/api/weight-logs/{id}`)
+              schema: { type: string, format: uri-reference }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseWeightLog' }
+        '200':
+          description: Bản ghi trùng `clientUuid` đang hoạt động, trả về bản ghi đã có
+          headers:
+            Location:
+              description: URI bản ghi hiện có (`/api/weight-logs/{id}`)
+              schema: { type: string, format: uri-reference }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseWeightLog' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/RecordDeletedConflict' }
+
   /api/weight-logs/{id}:
     parameters:
-      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/uuidId'
     get:
       tags: [weight-logs]
       summary: Xem một bản ghi cân nặng
       responses:
-        '200': { $ref: '#/components/responses/ApiResponse' }
+        '200':
+          description: Chi tiết bản ghi cân nặng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseWeightLog' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [weight-logs]
       summary: Sửa bản ghi cân nặng
+      description: Hỗ trợ Last-Write-Wins qua `clientUpdatedAt` (nếu `clientUpdatedAt < updatedAt`, giữ nguyên bản ghi trên server).
       requestBody: { $ref: '#/components/requestBodies/WeightUpdate' }
       responses:
-        '200': { $ref: '#/components/responses/ApiResponse' }
+        '200':
+          description: Cập nhật bản ghi cân nặng thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseWeightLog' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/RecordDeletedConflict' }
     delete:
       tags: [weight-logs]
       summary: Xoá mềm bản ghi cân nặng
+      description: Xoá mềm idempotent nếu bản ghi thuộc user và đã xoá trước đó; trả `404` nếu không tồn tại hoặc thuộc user khác.
       responses:
         '204': { description: Đã xoá hoặc thao tác idempotent }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/body-metrics:
+    get:
+      tags: [body-metrics]
+      summary: Liệt kê chỉ số vòng eo/hông theo ngày
+      description: Mặc định lấy khoảng `[today - 90d, today]` theo múi giờ người dùng nếu bỏ trống `from`/`to`; tối đa 365 ngày (`INVALID_TIME_RANGE` nếu chỉ truyền 1 mốc hoặc vượt 365 ngày).
+      parameters:
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+      responses:
+        '200':
+          description: Danh sách chỉ số cơ thể
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseBodyMetricList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [body-metrics]
+      summary: Ghi chỉ số vòng eo/hông (idempotent theo clientUuid)
+      description: Tự động tính `whr` (waist/hip ratio) và `riskLevel` (`low`, `moderate`, `high`) theo giới tính hồ sơ.
+      requestBody: { $ref: '#/components/requestBodies/BodyMetricCreate' }
+      responses:
+        '201':
+          description: Tạo mới chỉ số cơ thể thành công
+          headers:
+            Location:
+              description: URI bản ghi vừa tạo (`/api/body-metrics/{id}`)
+              schema: { type: string, format: uri-reference }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseBodyMetric' }
+        '200':
+          description: Bản ghi trùng `clientUuid` đang hoạt động, trả về bản ghi đã có
+          headers:
+            Location:
+              description: URI bản ghi hiện có (`/api/body-metrics/{id}`)
+              schema: { type: string, format: uri-reference }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseBodyMetric' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/RecordDeletedConflict' }
+
+  /api/body-metrics/{id}:
+    parameters:
+      - $ref: '#/components/parameters/uuidId'
+    get:
+      tags: [body-metrics]
+      summary: Xem một bản ghi chỉ số cơ thể
+      responses:
+        '200':
+          description: Chi tiết chỉ số cơ thể
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseBodyMetric' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [body-metrics]
+      summary: Sửa bản ghi chỉ số cơ thể
+      description: Hỗ trợ Last-Write-Wins qua `clientUpdatedAt`.
+      requestBody: { $ref: '#/components/requestBodies/BodyMetricUpdate' }
+      responses:
+        '200':
+          description: Cập nhật chỉ số cơ thể thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseBodyMetric' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/RecordDeletedConflict' }
+    delete:
+      tags: [body-metrics]
+      summary: Xoá mềm bản ghi chỉ số cơ thể
+      responses:
+        '204': { description: Đã xoá hoặc thao tác idempotent }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/activity-types:
     get:
       tags: [activity-types]
       summary: Liệt kê danh mục hoạt động đang bật
       responses:
-        '200': { $ref: '#/components/responses/ApiResponse' }
+        '200':
+          description: Danh sách loại hình hoạt động kèm hệ số MET
+          headers:
+            Cache-Control:
+              description: Chính sách cache (`max-age=3600`)
+              schema: { type: string, example: max-age=3600 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseActivityTypeList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /api/activities:
     get:
       tags: [activities]
       summary: Liệt kê hoạt động
-      description: Route không bao giờ được trả trong danh sách.
+      description: Route (`routePolyline`) không bao giờ được trả trong danh sách. Mặc định lấy `[today - 90d, today]` (tối đa 365 ngày).
       parameters:
         - $ref: '#/components/parameters/from'
         - $ref: '#/components/parameters/to'
@@ -71,81 +234,176 @@ paths:
           in: query
           schema: { type: boolean, default: false }
       responses:
-        '200': { $ref: '#/components/responses/ApiResponse' }
+        '200':
+          description: Danh sách hoạt động phân trang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseActivityPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [activities]
-      summary: Ghi hoạt động
+      summary: Ghi hoạt động (idempotent theo clientUuid)
       description: |
-        Source mới chỉ dùng MANUAL, GPS hoặc SENSOR. APPLE_HEALTH, HEALTH_CONNECT
-        và HEALTHKIT vẫn được ánh xạ tạm thời để tương thích client cũ; dữ liệu
-        Health Connect/HealthKit mới nên gửi qua health-sync.
-        GPS bắt buộc routePolyline theo Google Encoded Polyline precision 5.
-        Khi bỏ trống distanceKm, server tính từ route bằng Haversine.
+        Source mới chỉ dùng `MANUAL`, `GPS` hoặc `SENSOR`. `APPLE_HEALTH`, `HEALTH_CONNECT`
+        và `HEALTHKIT` vẫn được ánh xạ tạm thời để tương thích client cũ; dữ liệu
+        Health Connect/HealthKit mới nên gửi qua `health-sync`.
+        `GPS` bắt buộc `routePolyline` theo Google Encoded Polyline precision 5.
+        Khi bỏ trống `distanceKm`, server tính từ route bằng Haversine.
+        Response luôn lược bỏ `routePolyline` (`withoutRoute()`).
       requestBody: { $ref: '#/components/requestBodies/ActivityCreate' }
       responses:
-        '201': { $ref: '#/components/responses/ApiResponse' }
-        '200': { description: Bản ghi trùng clientUuid, trả bản đã có }
-        '413': { description: Polyline hoặc lô dữ liệu vượt giới hạn }
+        '201':
+          description: Tạo mới hoạt động thành công
+          headers:
+            Location:
+              description: URI hoạt động vừa tạo (`/api/activities/{id}`)
+              schema: { type: string, format: uri-reference }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseActivity' }
+        '200':
+          description: Bản ghi trùng `clientUuid` đang hoạt động, trả về bản ghi đã có
+          headers:
+            Location:
+              description: URI hoạt động hiện có (`/api/activities/{id}`)
+              schema: { type: string, format: uri-reference }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseActivity' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/RecordDeletedConflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/WeightRequired' }
+
   /api/activities/summary:
     get:
       tags: [activities]
-      summary: Tổng hợp hoạt động theo ngày
+      summary: Tổng hợp hoạt động theo ngày, tuần hoặc tháng
+      description: |
+        - Nếu bỏ trống `date`, `from` và `to`: trả danh sách 1 phần tử cho ngày hôm nay theo múi giờ người dùng.
+        - `date` không được truyền cùng `from`/`to` và chỉ hợp lệ khi `groupBy=day`.
+        - Khi truyền `from` và `to` (`from <= to`): `groupBy=day` tối đa 31 ngày; `groupBy=week` hoặc `month` tối đa 367 ngày.
       parameters:
         - name: date
           in: query
           schema: { type: string, format: date }
         - $ref: '#/components/parameters/from'
         - $ref: '#/components/parameters/to'
+        - name: groupBy
+          in: query
+          schema: { type: string, enum: [day, week, month], default: day }
       responses:
-        '200': { $ref: '#/components/responses/ApiResponse' }
+        '200':
+          description: Danh sách thống kê hoạt động
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseDailyActivityStatsList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/activities/{id}:
     parameters:
-      - $ref: '#/components/parameters/id'
+      - $ref: '#/components/parameters/activityId'
     get:
       tags: [activities]
       summary: Xem chi tiết hoạt động và lộ trình
-      description: Đây là endpoint duy nhất trả routePolyline.
+      description: Đây là endpoint duy nhất trả `routePolyline` (nếu có).
       responses:
-        '200': { $ref: '#/components/responses/ApiResponse' }
+        '200':
+          description: Chi tiết hoạt động
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseActivity' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [activities]
       summary: Sửa hoạt động
-      description: PUT thay thế dữ liệu hoạt động; nếu không gửi routePolyline thì giữ route hiện tại.
+      description: PUT thay thế dữ liệu hoạt động; nếu không gửi `routePolyline` thì giữ route hiện tại. Hỗ trợ LWW qua `clientUpdatedAt`.
       requestBody: { $ref: '#/components/requestBodies/ActivityUpdate' }
       responses:
-        '200': { $ref: '#/components/responses/ApiResponse' }
+        '200':
+          description: Cập nhật hoạt động thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseActivity' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/RecordDeletedConflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/WeightRequired' }
     delete:
       tags: [activities]
       summary: Xoá mềm hoạt động
+      description: Hỗ trợ xoá theo `id` hoặc `clientUuid`; xoá route ngay lập tức. Trả `404` nếu không tồn tại hoặc thuộc user khác.
       responses:
         '204': { description: Đã xoá; route bị xoá ngay }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/health-sync:
     post:
       tags: [health-sync]
       summary: Đồng bộ bucket bước chân hoặc nhịp tim
-      description: Tối đa 500 bản ghi mỗi lô; bản ghi sai được trả trong rejected.
+      description: Tối đa 500 bản ghi mỗi lô; bản ghi sai từng dòng được trả trong `rejected`.
       requestBody: { $ref: '#/components/requestBodies/HealthSync' }
       responses:
-        '200': { $ref: '#/components/responses/ApiResponse' }
-        '413': { description: Lô vượt giới hạn }
+        '200':
+          description: Kết quả đồng bộ theo lô
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseHealthSync' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/SyncBatchTooLarge' }
+
   /api/health-sync/status:
     get:
       tags: [health-sync]
       summary: Lấy mốc đồng bộ gần nhất
       responses:
-        '200': { $ref: '#/components/responses/ApiResponse' }
+        '200':
+          description: Danh sách mốc đồng bộ theo provider và dataType
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseHealthSyncStatusList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+
   parameters:
-    id:
+    uuidId:
       name: id
       in: path
       required: true
+      description: UUID của bản ghi
+      schema: { type: string, format: uuid }
+    activityId:
+      name: id
+      in: path
+      required: true
+      description: UUID bản ghi hoặc chuỗi định danh quy đổi sang UUID xác định (`UUID.nameUUIDFromBytes`)
       schema: { type: string }
     from:
       name: from
@@ -163,6 +421,7 @@ components:
       name: size
       in: query
       schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+
   requestBodies:
     WeightCreate:
       required: true
@@ -174,6 +433,16 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/WeightUpdate' }
+    BodyMetricCreate:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/BodyMetricCreate' }
+    BodyMetricUpdate:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/BodyMetricUpdate' }
     ActivityCreate:
       required: true
       content:
@@ -189,75 +458,399 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/HealthSync' }
+
   schemas:
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details:
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: integer
+            - type: 'null'
+
+    ApiResponseError:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: false }
+        data: { type: 'null', example: null }
+        error: { $ref: '#/components/schemas/ApiError' }
+
+    Intensity:
+      type: string
+      enum: [LIGHT, MODERATE, VIGOROUS]
+
+    ActivitySource:
+      type: string
+      enum: [MANUAL, HEALTH_CONNECT, HEALTHKIT, SENSOR, GPS]
+
+    ActivityCategory:
+      type: string
+      enum: [WALKING, RUNNING, CYCLING, SWIMMING, MIND_BODY, SPORT, GYM, CARDIO, OTHER]
+
+    HealthProvider:
+      type: string
+      enum: [HEALTH_CONNECT, HEALTHKIT, DEVICE_SENSOR]
+
+    HealthDataType:
+      type: string
+      enum: [STEPS, HEART_RATE]
+
     WeightCreate:
       type: object
       required: [clientUuid, weightKg]
       properties:
         clientUuid: { type: string, format: uuid }
         weightKg: { type: number, minimum: 20, maximum: 300 }
-        loggedAt: { type: string, format: date-time }
-        note: { type: string, maxLength: 255 }
+        loggedAt: { type: [string, 'null'], format: date-time }
+        note: { type: [string, 'null'], maxLength: 255 }
+
     WeightUpdate:
-      allOf:
-        - $ref: '#/components/schemas/WeightCreate'
-        - type: object
-          required: [loggedAt]
-          properties:
-            clientUpdatedAt: { type: string, format: date-time }
+      type: object
+      required: [weightKg, loggedAt]
+      properties:
+        weightKg: { type: number, minimum: 20, maximum: 300 }
+        loggedAt: { type: string, format: date-time }
+        note: { type: [string, 'null'], maxLength: 255 }
+        clientUpdatedAt: { type: [string, 'null'], format: date-time }
+
+    BodyMetricCreate:
+      type: object
+      required: [clientUuid, waistCm, hipCm]
+      properties:
+        clientUuid: { type: string, format: uuid }
+        waistCm: { type: number, minimum: 20, maximum: 300 }
+        hipCm: { type: number, minimum: 20, maximum: 300 }
+        loggedAt: { type: [string, 'null'], format: date-time }
+        note: { type: [string, 'null'], maxLength: 255 }
+
+    BodyMetricUpdate:
+      type: object
+      required: [waistCm, hipCm, loggedAt]
+      properties:
+        waistCm: { type: number, minimum: 20, maximum: 300 }
+        hipCm: { type: number, minimum: 20, maximum: 300 }
+        loggedAt: { type: string, format: date-time }
+        note: { type: [string, 'null'], maxLength: 255 }
+        clientUpdatedAt: { type: [string, 'null'], format: date-time }
+
     ActivityCreate:
       type: object
       required: [clientUuid, activityType, startedAt, durationMin]
+      description: |
+        Hỗ trợ `@JsonAlias`: `id` -> `clientUuid`, `type` -> `activityType`, `timestamp` -> `startedAt`, `durationMinutes` -> `durationMin`, `name` -> `customName`.
       properties:
         clientUuid: { type: string }
-        activityType: { type: string, maxLength: 40 }
-        intensity: { type: string, enum: [LIGHT, MODERATE, VIGOROUS], default: MODERATE }
+        activityType: { type: string, minLength: 1, maxLength: 40 }
+        intensity:
+          oneOf:
+            - { $ref: '#/components/schemas/Intensity' }
+            - { type: 'null' }
+          default: MODERATE
         startedAt: { type: string, format: date-time }
         durationMin: { type: integer, minimum: 1, maximum: 1440 }
-        distanceKm: { type: number, minimum: 0 }
-        source: { type: string, enum: [MANUAL, GPS, SENSOR, APPLE_HEALTH, HEALTH_CONNECT, HEALTHKIT] }
-        externalId: { type: string, maxLength: 100 }
-        routePolyline: { type: string, maxLength: 102400, description: Encoded Polyline precision 5; GPS bắt buộc }
-        note: { type: string, maxLength: 255 }
+        distanceKm: { type: [number, 'null'], minimum: 0, maximum: 9999.99 }
+        source:
+          type: [string, 'null']
+          enum: [MANUAL, GPS, SENSOR, APPLE_HEALTH, HEALTH_CONNECT, HEALTHKIT, null]
+          default: MANUAL
+        externalId: { type: [string, 'null'], maxLength: 100 }
+        routePolyline: { type: [string, 'null'], maxLength: 102400, description: 'Encoded Polyline precision 5; bắt buộc với `GPS`' }
+        note: { type: [string, 'null'], maxLength: 255 }
+        customName: { type: [string, 'null'], maxLength: 100 }
+        caloriesBurned: { type: [number, 'null'], minimum: 0, maximum: 999999.9, description: 'Ghi đè calo thủ công (chỉ áp dụng cho `GENERAL_WORKOUT`, bị giới hạn trần theo cân nặng và thời lượng)' }
+
     ActivityUpdate:
-      allOf:
-        - $ref: '#/components/schemas/ActivityCreate'
-        - type: object
-          required: [activityType, startedAt, durationMin]
-          properties:
-            clientUpdatedAt: { type: string, format: date-time }
+      type: object
+      required: [activityType, startedAt, durationMin]
+      properties:
+        activityType: { type: string, minLength: 1, maxLength: 40 }
+        intensity:
+          oneOf:
+            - { $ref: '#/components/schemas/Intensity' }
+            - { type: 'null' }
+          default: MODERATE
+        startedAt: { type: string, format: date-time }
+        durationMin: { type: integer, minimum: 1, maximum: 1440 }
+        distanceKm: { type: [number, 'null'], minimum: 0, maximum: 9999.99 }
+        note: { type: [string, 'null'], maxLength: 255 }
+        clientUpdatedAt: { type: [string, 'null'], format: date-time }
+        routePolyline: { type: [string, 'null'], maxLength: 102400 }
+        customName: { type: [string, 'null'], maxLength: 100 }
+        caloriesBurned: { type: [number, 'null'], minimum: 0, maximum: 999999.9 }
+
     HealthSync:
       type: object
       required: [provider, records]
       properties:
-        provider: { type: string, enum: [HEALTH_CONNECT, HEALTHKIT, DEVICE_SENSOR] }
+        provider: { $ref: '#/components/schemas/HealthProvider' }
         records:
           type: array
+          minItems: 1
           maxItems: 500
           items: { $ref: '#/components/schemas/HealthSyncRecord' }
+
     HealthSyncRecord:
       type: object
       required: [dataType, externalId, startTime, endTime, value]
+      description: |
+        Hỗ trợ `@JsonAlias`: `min` -> `valueMin`, `max` -> `valueMax`.
+        - Với `STEPS`: `value` nguyên trong `[0, 100000]`, không được gửi `valueMin`/`valueMax`.
+        - Với `HEART_RATE`: `value`, `valueMin`, `valueMax` trong `[20, 260]` bpm và `valueMin <= value <= valueMax`.
       properties:
-        dataType: { type: string, enum: [STEPS, HEART_RATE] }
-        externalId: { type: string, maxLength: 100 }
+        dataType: { $ref: '#/components/schemas/HealthDataType' }
+        externalId: { type: string, minLength: 1, maxLength: 100 }
         startTime: { type: string, format: date-time }
         endTime: { type: string, format: date-time }
         value: { type: number, minimum: 0 }
-        min: { type: number, minimum: 0 }
-        max: { type: number, minimum: 0 }
-        dataOrigin: { type: string, maxLength: 100 }
+        valueMin: { type: [number, 'null'], minimum: 0 }
+        valueMax: { type: [number, 'null'], minimum: 0 }
+        dataOrigin: { type: [string, 'null'], maxLength: 100 }
+
+    WeightLogResponse:
+      type: object
+      required: [id, userId, clientUuid, weightKg, loggedAt, localDate, note, createdAt, updatedAt, deletedAt]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        clientUuid: { type: string, format: uuid }
+        weightKg: { type: number }
+        loggedAt: { type: string, format: date-time }
+        localDate: { type: string, format: date }
+        note: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        deletedAt: { type: [string, 'null'], format: date-time }
+
+    BodyMetricResponse:
+      type: object
+      required: [id, userId, clientUuid, waistCm, hipCm, loggedAt, localDate, whr, riskLevel, gender, note, createdAt, updatedAt, deletedAt]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        clientUuid: { type: string, format: uuid }
+        waistCm: { type: number }
+        hipCm: { type: number }
+        loggedAt: { type: string, format: date-time }
+        localDate: { type: string, format: date }
+        whr: { type: number }
+        riskLevel: { type: string, enum: [low, moderate, high] }
+        gender: { type: [string, 'null'], enum: [male, female, null] }
+        note: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        deletedAt: { type: [string, 'null'], format: date-time }
+
+    ActivityTypeResponse:
+      type: object
+      required: [code, nameVi, category, metLight, metModerate, metVigorous, hasDistance, sortOrder]
+      properties:
+        code: { type: string }
+        nameVi: { type: string }
+        category: { $ref: '#/components/schemas/ActivityCategory' }
+        metLight: { type: [number, 'null'] }
+        metModerate: { type: [number, 'null'] }
+        metVigorous: { type: [number, 'null'] }
+        hasDistance: { type: boolean }
+        sortOrder: { type: integer }
+
+    ActivityResponse:
+      type: object
+      required: [id, userId, clientUuid, activityType, nameVi, category, localDate, intensity, met, weightKgUsed, durationMin, distanceKm, caloriesBurned, source, startedAt, endedAt, supersededBy, note, createdAt, updatedAt, deletedAt]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        clientUuid: { type: string, format: uuid }
+        activityType: { type: string }
+        nameVi: { type: string }
+        category: { type: string }
+        localDate: { type: string, format: date }
+        intensity: { $ref: '#/components/schemas/Intensity' }
+        met: { type: number }
+        weightKgUsed: { type: number }
+        durationMin: { type: integer }
+        distanceKm: { type: [number, 'null'] }
+        caloriesBurned: { type: number }
+        source: { $ref: '#/components/schemas/ActivitySource' }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: string, format: date-time }
+        supersededBy: { type: [string, 'null'], format: uuid }
+        note: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        deletedAt: { type: [string, 'null'], format: date-time }
+        routePolyline: { type: string, description: 'Chỉ có ở `GET /api/activities/{id}` khi hoạt động có lộ trình GPS' }
+
+    ActivityPageResponse:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ActivityResponse' }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+
+    DailyActivityStats:
+      type: object
+      required: [date, totalSteps, activityCalories, stepCalories, totalCaloriesBurned, activeMinutes, averageHeartRate, maxHeartRate, weightKg, stepsSource]
+      properties:
+        date: { type: string, format: date }
+        totalSteps: { type: integer, format: int64 }
+        activityCalories: { type: number }
+        stepCalories: { type: number }
+        totalCaloriesBurned: { type: number }
+        activeMinutes: { type: integer }
+        averageHeartRate: { type: [number, 'null'] }
+        maxHeartRate: { type: [number, 'null'] }
+        weightKg: { type: [number, 'null'] }
+        stepsSource: { type: [string, 'null'] }
+
+    RejectedRecord:
+      type: object
+      required: [index, reason]
+      properties:
+        index: { type: integer }
+        reason: { type: string }
+
+    HealthSyncResponse:
+      type: object
+      required: [received, created, updated, unchanged, rejected]
+      properties:
+        received: { type: integer }
+        created: { type: integer }
+        updated: { type: integer }
+        unchanged: { type: integer }
+        rejected:
+          type: array
+          items: { $ref: '#/components/schemas/RejectedRecord' }
+
+    HealthSyncStatusResponse:
+      type: object
+      required: [provider, dataType, lastEndTime, lastSyncedAt]
+      properties:
+        provider: { $ref: '#/components/schemas/HealthProvider' }
+        dataType: { $ref: '#/components/schemas/HealthDataType' }
+        lastEndTime: { type: string, format: date-time }
+        lastSyncedAt: { type: string, format: date-time }
+
+    # WRAPPERS
+    ApiResponseWeightLog:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/WeightLogResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseWeightLogList:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { type: array, items: { $ref: '#/components/schemas/WeightLogResponse' } }
+        error: { type: 'null', example: null }
+    ApiResponseBodyMetric:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/BodyMetricResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseBodyMetricList:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { type: array, items: { $ref: '#/components/schemas/BodyMetricResponse' } }
+        error: { type: 'null', example: null }
+    ApiResponseActivityTypeList:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { type: array, items: { $ref: '#/components/schemas/ActivityTypeResponse' } }
+        error: { type: 'null', example: null }
+    ApiResponseActivity:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/ActivityResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseActivityPage:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/ActivityPageResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseDailyActivityStatsList:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { type: array, items: { $ref: '#/components/schemas/DailyActivityStats' } }
+        error: { type: 'null', example: null }
+    ApiResponseHealthSync:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/HealthSyncResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseHealthSyncStatusList:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { type: array, items: { $ref: '#/components/schemas/HealthSyncStatusResponse' } }
+        error: { type: 'null', example: null }
+
   responses:
-    ApiResponse:
-      description: ApiResponse envelope
+    BadRequest:
+      description: Dữ liệu đầu vào không hợp lệ (`VALIDATION_ERROR`, `MALFORMED_REQUEST`, `INVALID_PARAMETER`, `INVALID_TIME_RANGE`, `TIMESTAMP_OUT_OF_RANGE`, `ACTIVITY_TYPE_UNKNOWN`)
       content:
         application/json:
-          schema:
-            type: object
-            required: [success]
-            properties:
-              success: { type: boolean }
-              data: {}
-              error: { type: object, nullable: true }
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    Unauthorized:
+      description: Thiếu hoặc token JWT không hợp lệ (`UNAUTHORIZED`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    Forbidden:
+      description: Email chưa xác minh (`EMAIL_NOT_VERIFIED`) hoặc không có quyền truy cập (`FORBIDDEN`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
     NotFound:
-      description: Không tìm thấy tài nguyên hoặc tài nguyên thuộc user khác
+      description: Không tìm thấy tài nguyên hoặc tài nguyên thuộc user khác (`NOT_FOUND`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    RecordDeletedConflict:
+      description: Bản ghi ứng với `id` hoặc `clientUuid` đã bị xoá mềm trước đó (`RECORD_DELETED`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    PayloadTooLarge:
+      description: Chuỗi `routePolyline` vượt quá giới hạn 102,400 byte (`PAYLOAD_TOO_LARGE`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    SyncBatchTooLarge:
+      description: Số lượng bản ghi trong lô đồng bộ vượt quá 500 (`SYNC_BATCH_TOO_LARGE`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    WeightRequired:
+      description: Cần cập nhật cân nặng người dùng trước khi tính calo hoạt động (`WEIGHT_REQUIRED`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }

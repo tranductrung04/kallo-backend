@@ -23,7 +23,7 @@ paths:
       summary: Lấy thông tin hồ sơ sức khỏe & chỉ số hiện tại
       description: |
         Trả về thông tin hồ sơ sức khỏe và toàn bộ chỉ số tính toán (BMR, TDEE, Calo goal, Macros, Nước).
-        Nếu chưa có hồ sơ, trả về mã lỗi PRF_404 (PROFILE_NOT_FOUND).
+        Nếu chưa có hồ sơ, trả về mã lỗi `PROFILE_NOT_FOUND`.
       responses:
         '200':
           description: Lấy thông tin hồ sơ thành công
@@ -60,22 +60,14 @@ paths:
                   latestLoggedWeightKg: 58.0
                   goalAdvice: null
                   version: 1
+                  stepGoal: 8000
                 error: null
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
         '404':
-          description: Người dùng chưa tạo hồ sơ sức khỏe
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponseError'
-              example:
-                success: false
-                data: null
-                error:
-                  code: "PROFILE_NOT_FOUND"
-                  message: "Hồ sơ người dùng không tồn tại"
-                  details: null
+          $ref: '#/components/responses/ProfileNotFound'
     put:
       tags: [health-profile]
       summary: Tạo mới hoặc cập nhật toàn bộ hồ sơ sức khỏe
@@ -98,6 +90,7 @@ paths:
               goalType: "LOSE_WEIGHT"
               targetWeightKg: 53.0
               weeklyRateKg: 0.50
+              stepGoal: 8000
       responses:
         '200':
           description: Tạo mới hoặc cập nhật hồ sơ thành công
@@ -109,6 +102,16 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
+        '404':
+          description: Không tìm thấy tài khoản (`NOT_FOUND`) hoặc hồ sơ (`PROFILE_NOT_FOUND`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseError'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
 
   /api/v1/users/me/profile/recalculate:
     post:
@@ -125,10 +128,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/ProfileNotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
 
   /api/v1/chronic-conditions:
     get:
@@ -158,6 +167,8 @@ paths:
                 error: null
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
 
   /api/v1/users/me/chronic-conditions:
     get:
@@ -173,14 +184,20 @@ paths:
                 $ref: '#/components/schemas/ApiResponseUserChronicConditions'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/ProfileNotFound'
     put:
       tags: [chronic-conditions]
       summary: Cập nhật danh sách bệnh mạn tính của người dùng
       description: |
         Thay thế toàn bộ danh sách bệnh mạn tính của người dùng.
         Gửi mảng `conditions: []` để xóa toàn bộ bệnh đã ghi nhận.
+        Quy tắc xác thực:
+        - Chặn lỗi `INVALID_CONDITION` nếu bệnh mới thêm vào không tồn tại hoặc đã bị vô hiệu hóa (`isActive = false`).
+        - Cho phép giữ lại các bệnh đã tồn tại từ trước dù hiện tại danh mục gốc đã bị ẩn (`isActive = false`).
+        - Chặn lỗi `VALIDATION_ERROR` nếu danh sách có `conditionId` bị trùng lặp hoặc thiếu trường bắt buộc.
       requestBody:
         required: true
         content:
@@ -200,15 +217,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiResponseUserChronicConditions'
         '400':
-          description: ID bệnh không hợp lệ hoặc không tồn tại (INVALID_CONDITION)
+          description: Dữ liệu không hợp lệ (`VALIDATION_ERROR`, trùng `conditionId`) hoặc bệnh không tồn tại/đã vô hiệu hóa (`INVALID_CONDITION`)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/ProfileNotFound'
 
   /api/v1/users/me/allergies:
     get:
@@ -234,8 +253,10 @@ paths:
                 error: null
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/ProfileNotFound'
     put:
       tags: [allergies]
       summary: Cập nhật danh sách dị ứng nguyên liệu của người dùng
@@ -263,15 +284,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiResponseUserAllergies'
         '400':
-          description: Nguyên liệu không tồn tại hoặc bị vô hiệu hóa (INVALID_INGREDIENT)
+          description: Dữ liệu không hợp lệ (`VALIDATION_ERROR`) hoặc nguyên liệu không tồn tại/đã bị vô hiệu hóa (`INVALID_INGREDIENT`)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/EmailNotVerified'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/ProfileNotFound'
 
 components:
   securitySchemes:
@@ -382,6 +405,13 @@ components:
           maximum: 1.50
           example: 0.50
           description: Tốc độ thay đổi cân nặng mỗi tuần (0.00 khi MAINTAIN_WEIGHT)
+        stepGoal:
+          type: integer
+          nullable: true
+          minimum: 1000
+          maximum: 100000
+          example: 8000
+          description: Mục tiêu số bước chân mỗi ngày (khi cập nhật, nếu gửi `null` sẽ giữ nguyên giá trị cũ)
 
     ProfileResponse:
       type: object
@@ -395,6 +425,7 @@ components:
         - bmi
         - activityLevel
         - goalType
+        - weeklyRateKg
         - bmr
         - tdee
         - dailyCalorieGoal
@@ -477,7 +508,13 @@ components:
           description: Thông báo khi chạm đích hoặc có lời khuyên mục tiêu
         version:
           type: integer
+          format: int64
           example: 1
+        stepGoal:
+          type: integer
+          nullable: true
+          example: 8000
+          description: Mục tiêu số bước chân mỗi ngày (có thể `null`)
 
     Macronutrients:
       type: object
@@ -616,6 +653,48 @@ components:
               message: "Authentication required"
               details: null
 
+    EmailNotVerified:
+      description: Email chưa được xác minh (`EMAIL_NOT_VERIFIED`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponseError'
+          example:
+            success: false
+            data: null
+            error:
+              code: "EMAIL_NOT_VERIFIED"
+              message: "Email is not verified"
+              details: null
+
+    ProfileNotFound:
+      description: Người dùng chưa tạo hồ sơ sức khỏe (`PROFILE_NOT_FOUND`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponseError'
+          example:
+            success: false
+            data: null
+            error:
+              code: "PROFILE_NOT_FOUND"
+              message: "Hồ sơ người dùng không tồn tại"
+              details: null
+
+    VersionConflict:
+      description: Xung đột phiên bản do hồ sơ vừa được cập nhật bởi yêu cầu khác (`VERSION_CONFLICT`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponseError'
+          example:
+            success: false
+            data: null
+            error:
+              code: "VERSION_CONFLICT"
+              message: "Record was modified by another request"
+              details: null
+
     NotFound:
       description: Không tìm thấy tài nguyên
       content:
@@ -637,6 +716,16 @@ components:
           schema:
             $ref: '#/components/schemas/ApiResponseError'
           examples:
+            validationError:
+              summary: Lỗi validate trường dữ liệu đầu vào
+              value:
+                success: false
+                data: null
+                error:
+                  code: "VALIDATION_ERROR"
+                  message: "Validation failed"
+                  details:
+                    targetWeightKg: "Cân nặng mục tiêu là bắt buộc khi giảm/tăng cân"
             underageGoalRestriction:
               summary: Người dưới 18 tuổi chọn giảm/tăng cân
               value:
@@ -647,7 +736,7 @@ components:
                   message: "Người dưới 18 tuổi chỉ được chọn giữ cân"
                   details: null
             unsafeTargetBmi:
-              summary: Mục tiêu khiến BMI < 18.5
+              summary: BMI hiện tại < 18.5 khi giảm cân, hoặc mục tiêu khiến BMI < 18.5 / > 35.0
               value:
                 success: false
                 data: null

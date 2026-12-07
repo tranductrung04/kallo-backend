@@ -1,9 +1,16 @@
 openapi: 3.1.0
 
 info:
-  title: Kallo Backend — ADMIN User Management API
-  version: 0.1.0
-  summary: Hợp đồng API quản lý người dùng và nhật ký thao tác dành cho Admin (`/api/admin/**`).
+  title: Kallo Backend — Admin Management API
+  version: 1.0.0
+  summary: Hợp đồng API quản trị hệ thống (`/api/admin/**`) của Kallo Backend.
+  description: |
+    Tài liệu toàn bộ 49 endpoint thuộc `controller/admin/*`: quản lý người dùng, nhật ký thao tác admin, thực phẩm, nguyên liệu, mã vạch lỗi, lớp AI VietFood68, đề xuất món ăn, xuất/nhập CSV, loại hình vận động và bệnh mạn tính.
+    - **Phân quyền:** Yêu cầu Bearer JWT hợp lệ với `ROLE_ADMIN`, `email_verified = true` và trạng thái admin đang hoạt động trong DB (`ActiveAdminAuthorizationManager`).
+    - **Giới hạn tần suất:** Mọi request ghi (khác `GET`/`HEAD`/`OPTIONS`) dưới `/api/admin/**` chịu rate limit `admin-write` (mặc định 60 req/phút/admin -> `429 TOO_MANY_REQUESTS` kèm header `Retry-After`).
+    - **Theo dõi request:** Hỗ trợ header tuỳ chọn `X-Request-Id` (`^[A-Za-z0-9._-]{1,128}$`), tự sinh UUID nếu thiếu/không hợp lệ và phản hồi lại qua header cùng tên.
+    - **Múi giờ lọc ngày:** Các tham số ngày (`from`/`to`, `createdFrom`/`createdTo`) được hiểu theo múi giờ `Asia/Ho_Chi_Minh`.
+    - **Module admin liên quan:** Các endpoint Admin Gamification (`/api/admin/badges/**`, `/api/admin/gamification/**`, `/api/admin/users/{userId}/game/**`) nằm trong `docs/api-specs/game.yaml`; các endpoint Admin Notification (`/api/admin/notifications/**`) nằm trong `docs/api-specs/sys.yaml`.
 
 servers:
   - url: http://localhost:8080
@@ -14,55 +21,56 @@ tags:
     description: Quản lý danh sách, chi tiết, thiết bị, phiên đăng nhập, khóa/mở khóa, email xác thực/đặt lại mật khẩu và phân quyền admin.
   - name: Admin Audit Logs
     description: Truy vấn nhật ký thao tác admin (chỉ đọc).
+  - name: Admin Foods
+    description: Quản lý thư viện thực phẩm dùng chung (`SYSTEM`, `OFF`), ảnh món ăn và công thức nguyên liệu.
+  - name: Admin Ingredients
+    description: Quản lý danh mục nguyên liệu chuẩn hệ thống và nhóm dị ứng.
+  - name: Admin Barcode Failures
+    description: Theo dõi và xử lý các mã vạch quét không thành công.
+  - name: Admin AI Classes
+    description: Ánh xạ các lớp mô hình VietFood68 với món ăn hệ thống.
+  - name: Admin Food Submissions
+    description: Duyệt hoặc từ chối đề xuất công khai món ăn do người dùng gửi.
+  - name: Admin CSV Transfer
+    description: Xuất và nhập hàng loạt thực phẩm, nguyên liệu và công thức qua CSV.
+  - name: Admin Activity Types
+    description: Quản lý danh mục loại hình vận động và hệ số MET.
+  - name: Admin Chronic Conditions
+    description: Quản lý danh mục bệnh mạn tính hệ thống.
 
 security:
   - bearerAuth: []
 
 paths:
+  # =========================================================================
+  # ADMIN USERS
+  # =========================================================================
   /api/admin/users:
     get:
       tags: [Admin Users]
       operationId: listAdminUsers
       summary: Danh sách, tìm kiếm và lọc người dùng
       parameters:
-        - name: q
-          in: query
-          schema: { type: string, maxLength: 100 }
-        - name: status
-          in: query
-          schema: { type: string, enum: [ACTIVE, DISABLED] }
-        - name: role
-          in: query
-          schema: { type: string, enum: [USER, ADMIN] }
-        - name: authProvider
-          in: query
-          schema: { type: string, enum: [LOCAL, GOOGLE] }
-        - name: googleLinked
-          in: query
-          schema: { type: boolean }
-        - name: emailVerified
-          in: query
-          schema: { type: boolean }
-        - name: createdFrom
-          in: query
-          schema: { type: string, format: date }
-        - name: createdTo
-          in: query
-          schema: { type: string, format: date }
-        - name: page
-          in: query
-          schema: { type: integer, minimum: 0, default: 0 }
-        - name: size
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
-        - name: sort
-          in: query
-          schema: { type: string, default: createdAt,desc }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/UserStatus' } }
+        - { name: role, in: query, schema: { $ref: '#/components/schemas/Role' } }
+        - { name: authProvider, in: query, schema: { $ref: '#/components/schemas/AuthProvider' } }
+        - { name: googleLinked, in: query, schema: { type: boolean } }
+        - { name: emailVerified, in: query, schema: { type: boolean } }
+        - { name: createdFrom, in: query, schema: { type: string, format: date } }
+        - { name: createdTo, in: query, schema: { type: string, format: date } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: sort, in: query, description: 'Cho phép: `createdAt`, `email`, `displayName` kèm `,asc`/`,desc`.', schema: { type: string, default: 'createdAt,desc' } }
       responses:
-        '200': { description: Danh sách người dùng phân trang }
-        '400': { description: Tham số hoặc khoảng thời gian không hợp lệ }
-        '401': { description: Chưa xác thực }
-        '403': { description: Không có quyền admin đang hoạt động }
+        '200':
+          description: Danh sách người dùng phân trang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminUserPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /api/admin/users/{id}:
     get:
@@ -70,13 +78,17 @@ paths:
       operationId: getAdminUserDetail
       summary: Chi tiết tài khoản người dùng
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { $ref: '#/components/parameters/UuidId' }
       responses:
-        '200': { description: Thông tin chi tiết tài khoản (không chứa hash/token/dữ liệu sức khỏe) }
-        '404': { description: USER_NOT_FOUND }
+        '200':
+          description: Thông tin chi tiết tài khoản (không chứa hash/token/dữ liệu sức khỏe)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminUserDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/admin/users/{id}/devices:
     get:
@@ -84,13 +96,17 @@ paths:
       operationId: listAdminUserDevices
       summary: Danh sách thiết bị đã đăng ký của người dùng
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { $ref: '#/components/parameters/UuidId' }
       responses:
-        '200': { description: Danh sách thiết bị kèm 6 ký tự cuối của FCM token }
-        '404': { description: USER_NOT_FOUND }
+        '200':
+          description: Danh sách thiết bị kèm 6 ký tự cuối của FCM token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminDeviceList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/admin/users/{id}/sessions:
     get:
@@ -98,13 +114,17 @@ paths:
       operationId: listAdminUserSessions
       summary: Danh sách phiên đăng nhập đang hoạt động
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { $ref: '#/components/parameters/UuidId' }
       responses:
-        '200': { description: Danh sách phiên theo family_id }
-        '404': { description: USER_NOT_FOUND }
+        '200':
+          description: Danh sách phiên theo family_id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminSessionList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/admin/users/{id}/status:
     patch:
@@ -112,24 +132,24 @@ paths:
       operationId: updateAdminUserStatus
       summary: Khóa hoặc mở khóa tài khoản người dùng
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { $ref: '#/components/parameters/UuidId' }
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [status, reason]
-              properties:
-                status: { type: string, enum: [ACTIVE, DISABLED] }
-                reason: { type: string, minLength: 5, maxLength: 500 }
+            schema: { $ref: '#/components/schemas/UpdateUserStatusRequest' }
       responses:
-        '200': { description: Trạng thái tài khoản sau cập nhật }
-        '404': { description: USER_NOT_FOUND }
-        '409': { description: CANNOT_MODIFY_SELF hoặc LAST_ADMIN }
+        '200':
+          description: Trạng thái tài khoản sau cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminUserDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/admin/users/{id}/sessions/{familyId}:
     delete:
@@ -137,18 +157,19 @@ paths:
       operationId: revokeAdminUserSession
       summary: Thu hồi 1 phiên đăng nhập (refresh token, access token qua claim sid và WebSocket thuộc phiên đó)
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { $ref: '#/components/parameters/UuidId' }
         - name: familyId
           in: path
           required: true
           schema: { type: string, format: uuid }
       responses:
         '204': { description: Đã thu hồi phiên }
-        '404': { description: USER_NOT_FOUND hoặc SESSION_NOT_FOUND }
-        '409': { description: CANNOT_MODIFY_SELF }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/admin/users/{id}/sessions/revoke-all:
     post:
@@ -156,14 +177,15 @@ paths:
       operationId: revokeAllAdminUserSessions
       summary: Thu hồi toàn bộ phiên đăng nhập và đóng WebSocket của người dùng
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { $ref: '#/components/parameters/UuidId' }
       responses:
         '204': { description: Đã thu hồi toàn bộ phiên }
-        '404': { description: USER_NOT_FOUND }
-        '409': { description: CANNOT_MODIFY_SELF }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/admin/users/{id}/verification-email:
     post:
@@ -171,15 +193,19 @@ paths:
       operationId: adminResendVerificationEmail
       summary: Gửi lại mã xác thực email cho người dùng
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { $ref: '#/components/parameters/UuidId' }
       responses:
-        '202': { description: Đã đưa yêu cầu gửi email vào hàng đợi }
-        '404': { description: USER_NOT_FOUND }
-        '409': { description: TARGET_ACCOUNT_DISABLED hoặc EMAIL_ALREADY_VERIFIED }
-        '429': { description: TOO_MANY_REQUESTS }
+        '202':
+          description: Đã đưa yêu cầu gửi email vào hàng đợi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseVoid' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/admin/users/{id}/password-reset:
     post:
@@ -187,16 +213,19 @@ paths:
       operationId: adminSendPasswordReset
       summary: Gửi mã đặt lại mật khẩu cho người dùng
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { $ref: '#/components/parameters/UuidId' }
       responses:
-        '202': { description: Đã đưa yêu cầu gửi email vào hàng đợi }
-        '400': { description: PASSWORD_NOT_SET }
-        '404': { description: USER_NOT_FOUND }
-        '409': { description: TARGET_ACCOUNT_DISABLED }
-        '429': { description: TOO_MANY_REQUESTS }
+        '202':
+          description: Đã đưa yêu cầu gửi email vào hàng đợi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseVoid' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/admin/users/{id}/role:
     patch:
@@ -204,64 +233,917 @@ paths:
       operationId: updateAdminUserRole
       summary: Gán hoặc gỡ quyền admin
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { $ref: '#/components/parameters/UuidId' }
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [role, reason]
-              properties:
-                role: { type: string, enum: [USER, ADMIN] }
-                reason: { type: string, minLength: 5, maxLength: 500 }
+            schema: { $ref: '#/components/schemas/UpdateUserRoleRequest' }
       responses:
-        '200': { description: Thông tin tài khoản sau đổi role }
-        '404': { description: USER_NOT_FOUND }
-        '409': { description: CANNOT_MODIFY_SELF, TARGET_EMAIL_NOT_VERIFIED, TARGET_ACCOUNT_DISABLED hoặc LAST_ADMIN }
+        '200':
+          description: Thông tin tài khoản sau đổi role
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminUserDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  # =========================================================================
+  # ADMIN AUDIT LOGS
+  # =========================================================================
   /api/admin/audit-logs:
     get:
       tags: [Admin Audit Logs]
       operationId: listAdminAuditLogs
       summary: Truy vấn lịch sử thao tác admin
       parameters:
-        - name: targetId
-          in: query
-          schema: { type: string, format: uuid }
-        - name: actorId
-          in: query
-          schema: { type: string, format: uuid }
-        - name: action
-          in: query
-          schema:
-            type: string
-            enum:
-              - USER_DISABLED
-              - USER_ENABLED
-              - SESSION_REVOKED
-              - ALL_SESSIONS_REVOKED
-              - VERIFICATION_EMAIL_SENT
-              - PASSWORD_RESET_SENT
-              - ROLE_CHANGED
-        - name: from
-          in: query
-          schema: { type: string, format: date }
-        - name: to
-          in: query
-          schema: { type: string, format: date }
-        - name: page
-          in: query
-          schema: { type: integer, minimum: 0, default: 0 }
-        - name: size
-          in: query
-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - { name: targetId, in: query, schema: { type: string, format: uuid } }
+        - { name: targetKey, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: actorId, in: query, schema: { type: string, format: uuid } }
+        - { name: action, in: query, schema: { $ref: '#/components/schemas/AdminAction' } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
-        '200': { description: Danh sách nhật ký thao tác phân trang }
-        '400': { description: Tham số hoặc khoảng thời gian không hợp lệ }
+        '200':
+          description: Danh sách nhật ký thao tác phân trang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminAuditLogPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # =========================================================================
+  # ADMIN FOODS
+  # =========================================================================
+  /api/admin/foods:
+    get:
+      tags: [Admin Foods]
+      operationId: listAdminFoods
+      summary: Danh sách, tìm kiếm và lọc món ăn dùng chung
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/FoodCategory' } }
+        - { name: source, in: query, description: 'Chỉ chấp nhận `SYSTEM` hoặc `OFF` (`USER_CUSTOM` bị từ chối với `400 INVALID_PARAMETER`).', schema: { type: string, enum: [SYSTEM, OFF] } }
+        - { name: visibility, in: query, schema: { $ref: '#/components/schemas/FoodVisibility', default: ACTIVE } }
+        - { name: verified, in: query, schema: { type: boolean } }
+        - { name: hasImage, in: query, schema: { type: boolean } }
+        - { name: hasPrice, in: query, schema: { type: boolean } }
+        - { name: hasIngredients, in: query, schema: { type: boolean } }
+        - { name: allergenReviewed, in: query, schema: { type: boolean } }
+        - { name: mapped, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: sort, in: query, description: 'Cho phép: `name`, `updatedAt`, `createdAt` kèm `,asc`/`,desc`.', schema: { type: string, default: 'name,asc' } }
+      responses:
+        '200':
+          description: Danh sách món ăn phân trang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminFoodPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin Foods]
+      operationId: createAdminFood
+      summary: Tạo mới món ăn hệ thống
+      parameters:
+        - { name: allowDuplicateName, in: query, schema: { type: boolean, default: false } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminFoodRequest' }
+      responses:
+        '201':
+          description: Tạo món ăn thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminFoodDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/foods/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    get:
+      tags: [Admin Foods]
+      operationId: getAdminFoodDetail
+      summary: Chi tiết món ăn dùng chung
+      responses:
+        '200':
+          description: Chi tiết món ăn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminFoodDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Admin Foods]
+      operationId: updateAdminFood
+      summary: Cập nhật thông tin món ăn (`version` bắt buộc)
+      parameters:
+        - { name: allowDuplicateName, in: query, schema: { type: boolean, default: false } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminFoodRequest' }
+      responses:
+        '200':
+          description: Cập nhật món ăn thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminFoodDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/foods/{id}/hide:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    post:
+      tags: [Admin Foods]
+      operationId: hideAdminFood
+      summary: Ẩn món ăn (soft delete, idempotent nếu đã ẩn)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminReasonRequest' }
+      responses:
+        '200':
+          description: Món ăn sau khi ẩn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminFoodDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/foods/{id}/restore:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    post:
+      tags: [Admin Foods]
+      operationId: restoreAdminFood
+      summary: Khôi phục món ăn đã ẩn (idempotent)
+      responses:
+        '200':
+          description: Món ăn sau khi khôi phục
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminFoodDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/foods/{id}/verify:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    post:
+      tags: [Admin Foods]
+      operationId: verifyAdminFood
+      summary: Xác thực món ăn dùng chung (idempotent)
+      responses:
+        '200':
+          description: Món ăn sau khi xác thực
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminFoodDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/foods/{id}/image:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    post:
+      tags: [Admin Foods]
+      operationId: uploadAdminFoodImage
+      summary: Tải lên ảnh món ăn dùng chung (JPEG/PNG tối đa 2MB)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Món ăn sau khi cập nhật ảnh
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminFoodDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    delete:
+      tags: [Admin Foods]
+      operationId: deleteAdminFoodImage
+      summary: Xóa ảnh món ăn dùng chung (idempotent)
+      responses:
+        '204': { description: Đã xóa ảnh }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/foods/{id}/ingredients:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    put:
+      tags: [Admin Foods]
+      operationId: updateAdminFoodIngredients
+      summary: Cập nhật thành phần nguyên liệu và chế độ dinh dưỡng (`MANUAL`/`RECIPE`)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateFoodIngredientsRequest' }
+      responses:
+        '200':
+          description: Món ăn sau khi cập nhật nguyên liệu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminFoodDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # =========================================================================
+  # ADMIN INGREDIENTS
+  # =========================================================================
+  /api/admin/ingredients:
+    get:
+      tags: [Admin Ingredients]
+      operationId: listAdminIngredients
+      summary: Danh sách nguyên liệu hệ thống phân trang
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: allergen, in: query, schema: { type: boolean } }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Danh sách nguyên liệu phân trang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminIngredientPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin Ingredients]
+      operationId: createAdminIngredient
+      summary: Tạo nguyên liệu hệ thống mới
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateIngredientRequest' }
+      responses:
+        '201':
+          description: Tạo nguyên liệu thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminIngredientDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/ingredients/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    get:
+      tags: [Admin Ingredients]
+      operationId: getAdminIngredientDetail
+      summary: Chi tiết nguyên liệu hệ thống
+      responses:
+        '200':
+          description: Chi tiết nguyên liệu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminIngredientDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Admin Ingredients]
+      operationId: updateAdminIngredient
+      summary: Cập nhật nguyên liệu hệ thống (tự động tính lại các món RECIPE liên quan)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateIngredientRequest' }
+      responses:
+        '200':
+          description: Nguyên liệu sau cập nhật kèm `recalculatedFoodCount`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminIngredientDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/ingredients/{id}/deactivate:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    post:
+      tags: [Admin Ingredients]
+      operationId: deactivateAdminIngredient
+      summary: Vô hiệu hóa nguyên liệu hệ thống
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminReasonRequest' }
+      responses:
+        '200':
+          description: Nguyên liệu sau khi vô hiệu hóa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminIngredientDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/ingredients/{id}/activate:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    post:
+      tags: [Admin Ingredients]
+      operationId: activateAdminIngredient
+      summary: Kích hoạt lại nguyên liệu hệ thống
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminReasonRequest' }
+      responses:
+        '200':
+          description: Nguyên liệu sau khi kích hoạt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminIngredientDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # =========================================================================
+  # ADMIN BARCODE FAILURES
+  # =========================================================================
+  /api/admin/barcode-failures:
+    get:
+      tags: [Admin Barcode Failures]
+      operationId: listAdminBarcodeFailures
+      summary: Danh sách mã vạch quét thất bại (sắp xếp theo `missCount DESC, lastSeenAt DESC`)
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/BarcodeFailureStatus' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Danh sách mã vạch lỗi phân trang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminBarcodeFailurePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/admin/barcode-failures/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    patch:
+      tags: [Admin Barcode Failures]
+      operationId: updateAdminBarcodeFailure
+      summary: Cập nhật trạng thái xử lý mã vạch lỗi hoặc liên kết với món ăn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateBarcodeFailureRequest' }
+      responses:
+        '200':
+          description: Bản ghi mã vạch lỗi sau cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminBarcodeFailure' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # =========================================================================
+  # ADMIN AI CLASSES
+  # =========================================================================
+  /api/admin/ai-classes:
+    get:
+      tags: [Admin AI Classes]
+      operationId: listAdminAiClasses
+      summary: Danh sách toàn bộ lớp VietFood68 và món ăn đã ánh xạ
+      responses:
+        '200':
+          description: Danh sách lớp AI sắp xếp theo `classId ASC`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminAiClassList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/admin/ai-classes/{classId}:
+    parameters:
+      - name: classId
+        in: path
+        required: true
+        schema: { type: integer, format: int32 }
+    put:
+      tags: [Admin AI Classes]
+      operationId: updateAdminAiClass
+      summary: Cập nhật nhãn và ánh xạ `foodId` cho lớp AI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateAiClassRequest' }
+      responses:
+        '200':
+          description: Lớp AI sau cập nhật (kèm `warning` nếu là lớp vai trò thực đơn đặc biệt)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminAiClass' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # =========================================================================
+  # ADMIN FOOD SUBMISSIONS
+  # =========================================================================
+  /api/admin/food-submissions:
+    get:
+      tags: [Admin Food Submissions]
+      operationId: listAdminFoodSubmissions
+      summary: Danh sách đề xuất món ăn do người dùng gửi
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/FoodSubmissionStatus', default: PENDING } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Danh sách đề xuất phân trang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminFoodSubmissionPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/admin/food-submissions/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    get:
+      tags: [Admin Food Submissions]
+      operationId: getAdminFoodSubmissionDetail
+      summary: Chi tiết đề xuất món ăn kèm danh sách món tương tự (`similarFoods`)
+      responses:
+        '200':
+          description: Chi tiết đề xuất món ăn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminFoodSubmissionDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/admin/food-submissions/{id}/approve:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    post:
+      tags: [Admin Food Submissions]
+      operationId: approveAdminFoodSubmission
+      summary: Duyệt đề xuất và xuất bản thành món `SYSTEM` đã xác thực
+      parameters:
+        - { name: allowDuplicateName, in: query, schema: { type: boolean, default: false } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApproveFoodSubmissionRequest' }
+      responses:
+        '200':
+          description: Món `SYSTEM` mới vừa được xuất bản
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminFoodDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/food-submissions/{id}/reject:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    post:
+      tags: [Admin Food Submissions]
+      operationId: rejectAdminFoodSubmission
+      summary: Từ chối đề xuất món ăn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RejectFoodSubmissionRequest' }
+      responses:
+        '200':
+          description: Đề xuất sau khi từ chối
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminFoodSubmissionDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # =========================================================================
+  # ADMIN CSV TRANSFER
+  # =========================================================================
+  /api/admin/exports/{type}:
+    get:
+      tags: [Admin CSV Transfer]
+      operationId: exportAdminCsv
+      summary: Xuất dữ liệu hệ thống ra tệp CSV (UTF-8 kèm BOM)
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema: { type: string, enum: [foods, ingredients, food-ingredients] }
+      responses:
+        '200':
+          description: Tệp CSV (`text/csv;charset=UTF-8`)
+          headers:
+            Content-Disposition:
+              description: '`attachment; filename="<type>.csv"`'
+              schema: { type: string }
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/admin/imports/{type}:
+    post:
+      tags: [Admin CSV Transfer]
+      operationId: importAdminCsv
+      summary: Nhập dữ liệu hàng loạt từ tệp CSV (tối đa 2MB, 5.000 dòng)
+      description: |
+        - Khi `dryRun = true` (mặc định): kiểm tra và trả danh sách lỗi từng dòng trong `data.errors` với HTTP `200`.
+        - Khi `dryRun = false` và có lỗi: rollback toàn bộ và trả `400 CSV_INVALID` kèm `error.details = CsvImportResult`.
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema: { type: string, enum: [foods, ingredients, food-ingredients] }
+        - name: dryRun
+          in: query
+          schema: { type: boolean, default: true }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Kết quả kiểm tra hoặc nhập CSV
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseCsvImportResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # =========================================================================
+  # ADMIN ACTIVITY TYPES
+  # =========================================================================
+  /api/admin/activity-types:
+    get:
+      tags: [Admin Activity Types]
+      operationId: listAdminActivityTypes
+      summary: Danh sách loại hình vận động phân trang
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/ActivityCategory' } }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: includeUsage, in: query, schema: { type: boolean, default: false } }
+        - { name: sort, in: query, description: 'Cho phép: `sortOrder`, `code`, `nameVi`, `category`, `metModerate`.', schema: { type: string, default: 'sortOrder,asc' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
+      responses:
+        '200':
+          description: Danh sách loại hình vận động
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminActivityTypePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin Activity Types]
+      operationId: createAdminActivityType
+      summary: Tạo loại hình vận động mới
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateActivityTypeRequest' }
+      responses:
+        '201':
+          description: Tạo loại hình vận động thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminActivityTypeDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/activity-types/{code}:
+    parameters:
+      - { $ref: '#/components/parameters/ActivityTypeCode' }
+    get:
+      tags: [Admin Activity Types]
+      operationId: getAdminActivityTypeDetail
+      summary: Chi tiết loại hình vận động theo `code`
+      responses:
+        '200':
+          description: Chi tiết loại hình vận động
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminActivityTypeDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Admin Activity Types]
+      operationId: updateAdminActivityType
+      summary: Cập nhật loại hình vận động (yêu cầu xác nhận nếu MET thay đổi > 30%)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateActivityTypeRequest' }
+      responses:
+        '200':
+          description: Loại hình vận động sau cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminActivityTypeDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/activity-types/{code}/deactivate:
+    parameters:
+      - { $ref: '#/components/parameters/ActivityTypeCode' }
+    post:
+      tags: [Admin Activity Types]
+      operationId: deactivateAdminActivityType
+      summary: Vô hiệu hóa loại hình vận động (từ chối nếu là core type)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminReasonRequest' }
+      responses:
+        '200':
+          description: Loại hình vận động sau khi vô hiệu hóa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminActivityTypeDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/activity-types/{code}/activate:
+    parameters:
+      - { $ref: '#/components/parameters/ActivityTypeCode' }
+    post:
+      tags: [Admin Activity Types]
+      operationId: activateAdminActivityType
+      summary: Kích hoạt lại loại hình vận động
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminReasonRequest' }
+      responses:
+        '200':
+          description: Loại hình vận động sau khi kích hoạt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminActivityTypeDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # =========================================================================
+  # ADMIN CHRONIC CONDITIONS
+  # =========================================================================
+  /api/admin/chronic-conditions:
+    get:
+      tags: [Admin Chronic Conditions]
+      operationId: listAdminChronicConditions
+      summary: Danh sách bệnh mạn tính phân trang
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: includeUsage, in: query, schema: { type: boolean, default: false } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
+      responses:
+        '200':
+          description: Danh sách bệnh mạn tính
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminChronicConditionPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin Chronic Conditions]
+      operationId: createAdminChronicCondition
+      summary: Tạo bệnh mạn tính hệ thống mới
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateChronicConditionRequest' }
+      responses:
+        '201':
+          description: Tạo bệnh mạn tính thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminChronicConditionDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/chronic-conditions/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    get:
+      tags: [Admin Chronic Conditions]
+      operationId: getAdminChronicConditionDetail
+      summary: Chi tiết bệnh mạn tính
+      responses:
+        '200':
+          description: Chi tiết bệnh mạn tính
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminChronicConditionDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Admin Chronic Conditions]
+      operationId: updateAdminChronicCondition
+      summary: Cập nhật bệnh mạn tính
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateChronicConditionRequest' }
+      responses:
+        '200':
+          description: Bệnh mạn tính sau cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminChronicConditionDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/chronic-conditions/{id}/deactivate:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    post:
+      tags: [Admin Chronic Conditions]
+      operationId: deactivateAdminChronicCondition
+      summary: Vô hiệu hóa bệnh mạn tính (trả `affectedUsers`)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminReasonRequest' }
+      responses:
+        '200':
+          description: Bệnh mạn tính sau khi vô hiệu hóa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminChronicConditionDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/chronic-conditions/{id}/activate:
+    parameters:
+      - { $ref: '#/components/parameters/UuidId' }
+    post:
+      tags: [Admin Chronic Conditions]
+      operationId: activateAdminChronicCondition
+      summary: Kích hoạt lại bệnh mạn tính
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminReasonRequest' }
+      responses:
+        '200':
+          description: Bệnh mạn tính sau khi kích hoạt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminChronicConditionDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
 components:
   securitySchemes:
@@ -269,3 +1151,943 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+
+  parameters:
+    UuidId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ActivityTypeCode:
+      name: code
+      in: path
+      required: true
+      schema: { type: string }
+
+  headers:
+    RetryAfter:
+      description: Số giây cần chờ trước khi gửi lại.
+      schema: { type: integer, format: int64, minimum: 1 }
+
+  responses:
+    BadRequest:
+      description: Lỗi validate, tham số không hợp lệ, mã vạch sai, CSV lỗi hoặc thiếu password (`VALIDATION_ERROR`, `MALFORMED_REQUEST`, `INVALID_PARAMETER`, `INVALID_TIME_RANGE`, `PASSWORD_NOT_SET`, `INVALID_BARCODE`, `INVALID_FILE`, `UNSUPPORTED_IMAGE_TYPE`, `CSV_INVALID`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    Unauthorized:
+      description: Thiếu hoặc token JWT không hợp lệ (`UNAUTHORIZED`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    Forbidden:
+      description: Không có quyền admin đang hoạt động, email chưa xác thực, hoặc truy cập nguyên liệu riêng tư (`FORBIDDEN`, `EMAIL_NOT_VERIFIED`, `FORBIDDEN_INGREDIENT_ACCESS`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    NotFound:
+      description: Không tìm thấy tài nguyên (`NOT_FOUND`, `USER_NOT_FOUND`, `SESSION_NOT_FOUND`, `FOOD_NOT_FOUND`, `INGREDIENT_NOT_FOUND`, `SUBMISSION_NOT_FOUND`, `AI_CLASS_NOT_FOUND`, `ACTIVITY_TYPE_NOT_FOUND`, `CHRONIC_CONDITION_NOT_FOUND`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    Conflict:
+      description: Xung đột trạng thái, phiên bản hoặc trùng lặp (`CANNOT_MODIFY_SELF`, `LAST_ADMIN`, `TARGET_ACCOUNT_DISABLED`, `TARGET_EMAIL_NOT_VERIFIED`, `EMAIL_ALREADY_VERIFIED`, `VERSION_CONFLICT`, `DUPLICATE_BARCODE`, `DUPLICATE_FOOD_NAME`, `INGREDIENT_CODE_EXISTS`, `INGREDIENT_IN_USE`, `SUBMISSION_NOT_PENDING`, `ACTIVITY_TYPE_CODE_EXISTS`, `CHRONIC_CONDITION_CODE_EXISTS`, `CATALOG_NAME_EXISTS`, `ACTIVITY_TYPE_PROTECTED`, `CATEGORY_CHANGE_NOT_ALLOWED`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    PayloadTooLarge:
+      description: Tệp vượt quá giới hạn kích thước cho phép (`PAYLOAD_TOO_LARGE`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    UnprocessableEntity:
+      description: Thay đổi MET vượt quá 30% và cần xác nhận tường minh (`MET_CHANGE_NEEDS_CONFIRMATION`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+    TooManyRequests:
+      description: Vượt giới hạn tần suất ghi admin (`TOO_MANY_REQUESTS`).
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiResponseError' }
+
+  schemas:
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details:
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: integer
+            - type: 'null'
+    ApiResponseError:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: false }
+        data: { type: 'null', example: null }
+        error: { $ref: '#/components/schemas/ApiError' }
+    ApiResponseVoid:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { type: 'null', example: null }
+        error: { type: 'null', example: null }
+
+    # ENUMS
+    UserStatus:
+      type: string
+      enum: [ACTIVE, DISABLED]
+    Role:
+      type: string
+      enum: [USER, ADMIN]
+    AuthProvider:
+      type: string
+      enum: [LOCAL, GOOGLE]
+    DevicePlatform:
+      type: string
+      enum: [ANDROID, IOS]
+    FoodCategory:
+      type: string
+      enum: [STAPLE, NOODLE, RICE, SOUP, MEAT, SEAFOOD, VEGETABLE, SNACK, BEVERAGE, OTHER]
+    FoodSource:
+      type: string
+      enum: [SYSTEM, OFF, USER_CUSTOM]
+    FoodVisibility:
+      type: string
+      enum: [ACTIVE, HIDDEN, ALL]
+    NutritionMode:
+      type: string
+      enum: [MANUAL, RECIPE]
+    MealType:
+      type: string
+      enum: [BREAKFAST, LUNCH, DINNER, SNACK]
+    BarcodeFailureStatus:
+      type: string
+      enum: [OPEN, RESOLVED, IGNORED]
+    FoodSubmissionStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED, CANCELLED]
+    ActivityCategory:
+      type: string
+      enum: [WALKING, RUNNING, CYCLING, SWIMMING, MIND_BODY, SPORT, GYM, CARDIO, OTHER]
+    MenuRuleEffect:
+      type: string
+      enum: [HARD_FILTER, SOFT_PENALTY, NONE]
+    AdminAction:
+      type: string
+      enum:
+        - USER_DISABLED
+        - USER_ENABLED
+        - SESSION_REVOKED
+        - ALL_SESSIONS_REVOKED
+        - VERIFICATION_EMAIL_SENT
+        - PASSWORD_RESET_SENT
+        - ROLE_CHANGED
+        - FOOD_CREATED
+        - FOOD_UPDATED
+        - FOOD_HIDDEN
+        - FOOD_RESTORED
+        - FOOD_VERIFIED
+        - RECIPE_UPDATED
+        - INGREDIENT_CREATED
+        - INGREDIENT_UPDATED
+        - INGREDIENT_STATUS_CHANGED
+        - AI_CLASS_MAPPED
+        - BARCODE_STATUS_CHANGED
+        - DATA_IMPORTED
+        - SUBMISSION_APPROVED
+        - SUBMISSION_REJECTED
+        - ACTIVITY_TYPE_CREATED
+        - ACTIVITY_TYPE_UPDATED
+        - ACTIVITY_TYPE_STATUS_CHANGED
+        - CHRONIC_CONDITION_CREATED
+        - CHRONIC_CONDITION_UPDATED
+        - CHRONIC_CONDITION_STATUS_CHANGED
+        - BADGE_CREATED
+        - BADGE_UPDATED
+        - BADGE_STATUS_CHANGED
+        - GAME_POINTS_ADJUSTED
+        - GAME_STREAK_ADJUSTED
+        - NOTIFICATION_TEMPLATE_CREATED
+        - NOTIFICATION_TEMPLATE_UPDATED
+        - NOTIFICATION_TEMPLATE_STATUS_CHANGED
+        - NOTIFICATION_CAMPAIGN_CREATED
+        - NOTIFICATION_CAMPAIGN_UPDATED
+        - NOTIFICATION_CAMPAIGN_SCHEDULED
+        - NOTIFICATION_CAMPAIGN_SENT
+        - NOTIFICATION_CAMPAIGN_CANCELLED
+
+    # REQUEST SCHEMAS
+    UpdateUserStatusRequest:
+      type: object
+      required: [status, reason]
+      properties:
+        status: { $ref: '#/components/schemas/UserStatus' }
+        reason: { type: string, minLength: 5, maxLength: 500 }
+
+    UpdateUserRoleRequest:
+      type: object
+      required: [role, reason]
+      properties:
+        role: { $ref: '#/components/schemas/Role' }
+        reason: { type: string, minLength: 5, maxLength: 500 }
+
+    AdminReasonRequest:
+      type: object
+      properties:
+        reason: { type: [string, 'null'], maxLength: 500 }
+
+    NutritionPer100gRequest:
+      type: object
+      required: [calories, protein, carbs, fat]
+      description: 'Tổng `protein + carbs + fat <= 105.0`; `sugar <= carbs`.'
+      properties:
+        calories: { type: number, minimum: 0.0, maximum: 950.0 }
+        protein: { type: number, minimum: 0.0, maximum: 105.0 }
+        carbs: { type: number, minimum: 0.0, maximum: 105.0 }
+        fat: { type: number, minimum: 0.0, maximum: 105.0 }
+        sugar: { type: [number, 'null'], minimum: 0.0, maximum: 105.0, default: 0.0 }
+        fiber: { type: [number, 'null'], minimum: 0.0, maximum: 105.0, default: 0.0 }
+
+    AdminFoodRequest:
+      type: object
+      required: [name, category, defaultServingName, defaultServingGrams, per100g, suitableMealTypes]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        category: { $ref: '#/components/schemas/FoodCategory' }
+        defaultServingName: { type: string, minLength: 1, maxLength: 100 }
+        defaultServingGrams: { type: number, minimum: 1.0, maximum: 5000.0 }
+        per100g: { $ref: '#/components/schemas/NutritionPer100gRequest' }
+        suitableMealTypes:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/MealType' }
+        referencePriceVnd: { type: [integer, 'null'], minimum: 0 }
+        barcode: { type: [string, 'null'], maxLength: 64, pattern: '^[0-9A-Za-z-]{3,64}$' }
+        featureVector:
+          oneOf:
+            - type: array
+              minItems: 12
+              maxItems: 12
+              items: { type: number, minimum: 0.0, maximum: 1.0 }
+            - type: 'null'
+        imageUrl: { type: [string, 'null'], format: uri }
+        version: { type: [integer, 'null'], description: 'Bắt buộc khi PUT; bỏ qua khi POST.' }
+
+    IngredientLine:
+      type: object
+      required: [ingredientId]
+      properties:
+        ingredientId: { type: string, format: uuid }
+        quantityGrams: { type: [number, 'null'], minimum: 0.1, maximum: 10000.0, description: 'Bắt buộc khi `nutritionMode = RECIPE`.' }
+
+    UpdateFoodIngredientsRequest:
+      type: object
+      required: [version, nutritionMode, items]
+      properties:
+        version: { type: integer }
+        nutritionMode: { $ref: '#/components/schemas/NutritionMode' }
+        allergenReviewed: { type: [boolean, 'null'], default: false }
+        confirmAllergenRemoval: { type: [boolean, 'null'], default: false }
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/IngredientLine' }
+
+    CreateIngredientRequest:
+      type: object
+      required: [code, name, caloriesPer100g, proteinPer100g, carbsPer100g, fatPer100g]
+      properties:
+        code: { type: string, minLength: 2, maxLength: 50, pattern: '^[A-Z0-9_]{2,50}$' }
+        name: { type: string, minLength: 1, maxLength: 255 }
+        caloriesPer100g: { type: number, minimum: 0.0, maximum: 950.0 }
+        proteinPer100g: { type: number, minimum: 0.0, maximum: 105.0 }
+        carbsPer100g: { type: number, minimum: 0.0, maximum: 105.0 }
+        fatPer100g: { type: number, minimum: 0.0, maximum: 105.0 }
+        sugarPer100g: { type: [number, 'null'], minimum: 0.0, maximum: 105.0, default: 0.0 }
+        fiberPer100g: { type: [number, 'null'], minimum: 0.0, maximum: 105.0, default: 0.0 }
+        isAllergen: { type: [boolean, 'null'], default: false }
+
+    UpdateIngredientRequest:
+      type: object
+      required: [version, code, name, caloriesPer100g, proteinPer100g, carbsPer100g, fatPer100g]
+      properties:
+        version: { type: integer }
+        code: { type: string, minLength: 2, maxLength: 50, pattern: '^[A-Z0-9_]{2,50}$' }
+        name: { type: string, minLength: 1, maxLength: 255 }
+        caloriesPer100g: { type: number, minimum: 0.0, maximum: 950.0 }
+        proteinPer100g: { type: number, minimum: 0.0, maximum: 105.0 }
+        carbsPer100g: { type: number, minimum: 0.0, maximum: 105.0 }
+        fatPer100g: { type: number, minimum: 0.0, maximum: 105.0 }
+        sugarPer100g: { type: [number, 'null'], minimum: 0.0, maximum: 105.0, default: 0.0 }
+        fiberPer100g: { type: [number, 'null'], minimum: 0.0, maximum: 105.0, default: 0.0 }
+        isAllergen: { type: [boolean, 'null'], default: false }
+
+    UpdateBarcodeFailureRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: '#/components/schemas/BarcodeFailureStatus' }
+        foodId: { type: [string, 'null'], format: uuid }
+
+    UpdateAiClassRequest:
+      type: object
+      required: [label]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 255 }
+        foodId: { type: [string, 'null'], format: uuid }
+
+    ApproveFoodSubmissionRequest:
+      type: object
+      required: [food, nutritionMode, items]
+      properties:
+        food: { $ref: '#/components/schemas/AdminFoodRequest' }
+        nutritionMode: { $ref: '#/components/schemas/NutritionMode' }
+        allergenReviewed: { type: [boolean, 'null'], default: false, description: 'Service yêu cầu giá trị `true`.' }
+        copySourceImage: { type: [boolean, 'null'], default: false }
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/IngredientLine' }
+
+    RejectFoodSubmissionRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 500 }
+
+    CreateActivityTypeRequest:
+      type: object
+      required: [code, nameVi, category, metModerate]
+      properties:
+        code: { type: string, minLength: 2, maxLength: 40, pattern: '^[A-Z][A-Z0-9_]{1,39}$' }
+        nameVi: { type: string, minLength: 2, maxLength: 100 }
+        category: { $ref: '#/components/schemas/ActivityCategory' }
+        metLight: { type: [number, 'null'], maximum: 25.0 }
+        metModerate: { type: number, maximum: 25.0 }
+        metVigorous: { type: [number, 'null'], maximum: 25.0 }
+        hasDistance: { type: [boolean, 'null'], default: false }
+        sortOrder: { type: [integer, 'null'], minimum: 0, maximum: 9999 }
+
+    UpdateActivityTypeRequest:
+      type: object
+      required: [version, nameVi, category, metModerate, hasDistance, sortOrder]
+      properties:
+        version: { type: integer }
+        nameVi: { type: string, minLength: 2, maxLength: 100 }
+        category: { $ref: '#/components/schemas/ActivityCategory' }
+        metLight: { type: [number, 'null'], maximum: 25.0 }
+        metModerate: { type: number, maximum: 25.0 }
+        metVigorous: { type: [number, 'null'], maximum: 25.0 }
+        hasDistance: { type: boolean }
+        sortOrder: { type: integer, minimum: 0, maximum: 9999 }
+        confirmLargeChange: { type: [boolean, 'null'], default: false }
+        reason: { type: [string, 'null'], maxLength: 500, description: 'Bắt buộc (5..500 ký tự) khi thay đổi MET hoặc `hasDistance`.' }
+
+    CreateChronicConditionRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 2, maxLength: 50, pattern: '^[A-Z][A-Z0-9_]{1,49}$' }
+        name: { type: string, minLength: 2, maxLength: 150 }
+        description: { type: [string, 'null'], maxLength: 1000 }
+
+    UpdateChronicConditionRequest:
+      type: object
+      required: [version, name]
+      properties:
+        version: { type: integer }
+        name: { type: string, minLength: 2, maxLength: 150 }
+        description: { type: [string, 'null'], maxLength: 1000 }
+        reason: { type: [string, 'null'], maxLength: 500, description: 'Bắt buộc (5..500 ký tự) khi thay đổi `name` hoặc `description`.' }
+
+    # RESPONSE SCHEMAS
+    AdminUserListItem:
+      type: object
+      required: [id, email, displayName, role, status, emailVerified, authProvider, googleLinked, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        status: { $ref: '#/components/schemas/UserStatus' }
+        emailVerified: { type: boolean }
+        authProvider: { $ref: '#/components/schemas/AuthProvider' }
+        googleLinked: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    AdminUserDetail:
+      type: object
+      required: [id, email, displayName, role, status, emailVerified, authProvider, googleLinked, hasPassword, avatarUrl, timezone, profileCompleted, activeSessionCount, deviceCount, lastTokenIssuedAt, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        status: { $ref: '#/components/schemas/UserStatus' }
+        emailVerified: { type: boolean }
+        authProvider: { $ref: '#/components/schemas/AuthProvider' }
+        googleLinked: { type: boolean }
+        hasPassword: { type: boolean }
+        avatarUrl: { type: [string, 'null'] }
+        timezone: { type: [string, 'null'] }
+        profileCompleted: { type: boolean }
+        activeSessionCount: { type: integer, format: int64 }
+        deviceCount: { type: integer, format: int64 }
+        lastTokenIssuedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminDeviceResponse:
+      type: object
+      required: [id, platform, locale, appVersion, lastSeenAt, createdAt, tokenSuffix]
+      properties:
+        id: { type: string, format: uuid }
+        platform: { $ref: '#/components/schemas/DevicePlatform' }
+        locale: { type: [string, 'null'] }
+        appVersion: { type: [string, 'null'] }
+        lastSeenAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        tokenSuffix: { type: [string, 'null'] }
+
+    AdminSessionResponse:
+      type: object
+      required: [familyId, startedAt, lastRefreshedAt, expiresAt, deviceInfo]
+      properties:
+        familyId: { type: string, format: uuid }
+        startedAt: { type: string, format: date-time }
+        lastRefreshedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        deviceInfo: { type: [string, 'null'] }
+
+    AdminAuditLogResponse:
+      type: object
+      required: [id, actorId, action, targetType, targetId, targetKey, reason, metadata, ipAddress, requestId, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: string, format: uuid }
+        action: { $ref: '#/components/schemas/AdminAction' }
+        targetType: { type: string }
+        targetId: { type: string, format: uuid }
+        targetKey: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        metadata: { type: object, additionalProperties: true }
+        ipAddress: { type: [string, 'null'] }
+        requestId: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+
+    FoodIngredientItemResponse:
+      type: object
+      required: [ingredientId, ingredientName, quantityGrams, isAllergen, caloriesPer100g]
+      properties:
+        ingredientId: { type: string, format: uuid }
+        ingredientName: { type: string }
+        quantityGrams: { type: [number, 'null'] }
+        isAllergen: { type: boolean }
+        caloriesPer100g: { type: number }
+
+    AdminFoodListItem:
+      type: object
+      required: [id, name, category, source, nutritionMode, defaultServingName, defaultServingGrams, caloriesPer100g, proteinPer100g, carbsPer100g, fatPer100g, caloriesPerServing, referencePriceVnd, barcode, vietfoodClassId, imageUrl, isVerified, hasIngredients, allergenReviewed, hidden, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        category: { $ref: '#/components/schemas/FoodCategory' }
+        source: { $ref: '#/components/schemas/FoodSource' }
+        nutritionMode: { $ref: '#/components/schemas/NutritionMode' }
+        defaultServingName: { type: string }
+        defaultServingGrams: { type: number }
+        caloriesPer100g: { type: number }
+        proteinPer100g: { type: number }
+        carbsPer100g: { type: number }
+        fatPer100g: { type: number }
+        caloriesPerServing: { type: integer }
+        referencePriceVnd: { type: [integer, 'null'] }
+        barcode: { type: [string, 'null'] }
+        vietfoodClassId: { type: [integer, 'null'] }
+        imageUrl: { type: [string, 'null'] }
+        isVerified: { type: boolean }
+        hasIngredients: { type: boolean }
+        allergenReviewed: { type: boolean }
+        hidden: { type: boolean }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminFoodDetail:
+      type: object
+      required: [id, name, category, source, nutritionMode, defaultServingName, defaultServingGrams, caloriesPer100g, proteinPer100g, carbsPer100g, fatPer100g, sugarPer100g, fiberPer100g, caloriesPerServing, proteinPerServing, carbsPerServing, fatPerServing, sugarPerServing, fiberPerServing, imageUrl, barcode, vietfoodClassId, suitableMealTypes, referencePriceVnd, featureVector, isVerified, allergenReviewedAt, deletedAt, version, savedMealPlanCount, foodLogCount, ingredients, allergens, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        category: { $ref: '#/components/schemas/FoodCategory' }
+        source: { $ref: '#/components/schemas/FoodSource' }
+        nutritionMode: { $ref: '#/components/schemas/NutritionMode' }
+        defaultServingName: { type: string }
+        defaultServingGrams: { type: number }
+        caloriesPer100g: { type: number }
+        proteinPer100g: { type: number }
+        carbsPer100g: { type: number }
+        fatPer100g: { type: number }
+        sugarPer100g: { type: number }
+        fiberPer100g: { type: number }
+        caloriesPerServing: { type: integer }
+        proteinPerServing: { type: number }
+        carbsPerServing: { type: number }
+        fatPerServing: { type: number }
+        sugarPerServing: { type: number }
+        fiberPerServing: { type: number }
+        imageUrl: { type: [string, 'null'] }
+        barcode: { type: [string, 'null'] }
+        vietfoodClassId: { type: [integer, 'null'] }
+        suitableMealTypes:
+          type: array
+          items: { type: string }
+        referencePriceVnd: { type: [integer, 'null'] }
+        featureVector:
+          oneOf:
+            - type: array
+              items: { type: number }
+            - type: 'null'
+        isVerified: { type: boolean }
+        allergenReviewedAt: { type: [string, 'null'], format: date-time }
+        deletedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+        savedMealPlanCount: { type: integer, format: int64 }
+        foodLogCount: { type: integer, format: int64 }
+        ingredients:
+          type: array
+          items: { $ref: '#/components/schemas/FoodIngredientItemResponse' }
+        allergens:
+          type: array
+          items: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminIngredientListItem:
+      type: object
+      required: [id, code, name, caloriesPer100g, proteinPer100g, carbsPer100g, fatPer100g, sugarPer100g, fiberPer100g, isAllergen, isActive, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        caloriesPer100g: { type: number }
+        proteinPer100g: { type: number }
+        carbsPer100g: { type: number }
+        fatPer100g: { type: number }
+        sugarPer100g: { type: number }
+        fiberPer100g: { type: number }
+        isAllergen: { type: boolean }
+        isActive: { type: boolean }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminIngredientDetail:
+      type: object
+      required: [id, code, name, caloriesPer100g, proteinPer100g, carbsPer100g, fatPer100g, sugarPer100g, fiberPer100g, isAllergen, isActive, version, foodCount, affectedUserCount, recalculatedFoodCount, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        caloriesPer100g: { type: number }
+        proteinPer100g: { type: number }
+        carbsPer100g: { type: number }
+        fatPer100g: { type: number }
+        sugarPer100g: { type: number }
+        fiberPer100g: { type: number }
+        isAllergen: { type: boolean }
+        isActive: { type: boolean }
+        version: { type: integer }
+        foodCount: { type: integer, format: int64 }
+        affectedUserCount: { type: integer, format: int64 }
+        recalculatedFoodCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminBarcodeFailureResponse:
+      type: object
+      required: [id, barcode, missCount, firstSeenAt, lastSeenAt, status, foodId, foodName]
+      properties:
+        id: { type: string, format: uuid }
+        barcode: { type: string }
+        missCount: { type: integer }
+        firstSeenAt: { type: string, format: date-time }
+        lastSeenAt: { type: string, format: date-time }
+        status: { $ref: '#/components/schemas/BarcodeFailureStatus' }
+        foodId: { type: [string, 'null'], format: uuid }
+        foodName: { type: [string, 'null'] }
+
+    AdminAiClassResponse:
+      type: object
+      required: [classId, label, foodId, foodName, menuRoleSpecial, warning, updatedAt]
+      properties:
+        classId: { type: integer }
+        label: { type: string }
+        foodId: { type: [string, 'null'], format: uuid }
+        foodName: { type: [string, 'null'] }
+        menuRoleSpecial: { type: boolean }
+        warning: { type: [string, 'null'] }
+        updatedAt: { type: string, format: date-time }
+
+    AdminFoodSubmissionListItem:
+      type: object
+      required: [id, foodId, userId, userDisplayName, foodName, status, publishedFoodId, createdAt, reviewedAt]
+      properties:
+        id: { type: string, format: uuid }
+        foodId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        userDisplayName: { type: string }
+        foodName: { type: string }
+        status: { $ref: '#/components/schemas/FoodSubmissionStatus' }
+        publishedFoodId: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+
+    SimilarFoodItem:
+      type: object
+      required: [id, name, category, caloriesPerServing, source, isVerified]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        category: { $ref: '#/components/schemas/FoodCategory' }
+        caloriesPerServing: { type: integer }
+        source: { $ref: '#/components/schemas/FoodSource' }
+        isVerified: { type: boolean }
+
+    AdminFoodSubmissionDetail:
+      type: object
+      required: [id, foodId, userId, userDisplayName, status, snapshot, publishedFoodId, reviewedBy, reviewedAt, rejectReason, createdAt, similarFoods]
+      properties:
+        id: { type: string, format: uuid }
+        foodId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        userDisplayName: { type: string }
+        status: { $ref: '#/components/schemas/FoodSubmissionStatus' }
+        snapshot: { type: object, additionalProperties: true }
+        publishedFoodId: { type: [string, 'null'], format: uuid }
+        reviewedBy: { type: [string, 'null'], format: uuid }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        rejectReason: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        similarFoods:
+          type: array
+          items: { $ref: '#/components/schemas/SimilarFoodItem' }
+
+    CsvRowError:
+      type: object
+      required: [row, column, message]
+      properties:
+        row: { type: integer }
+        column: { type: string }
+        message: { type: string }
+
+    CsvImportResult:
+      type: object
+      required: [toCreate, toUpdate, unchanged, errors]
+      properties:
+        toCreate: { type: integer }
+        toUpdate: { type: integer }
+        unchanged: { type: integer }
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/CsvRowError' }
+
+    AdminActivityTypeItem:
+      type: object
+      required: [code, nameVi, category, metLight, metModerate, metVigorous, hasDistance, sortOrder, active, core, usageCount, version, updatedAt]
+      properties:
+        code: { type: string }
+        nameVi: { type: string }
+        category: { $ref: '#/components/schemas/ActivityCategory' }
+        metLight: { type: [number, 'null'] }
+        metModerate: { type: number }
+        metVigorous: { type: [number, 'null'] }
+        hasDistance: { type: boolean }
+        sortOrder: { type: integer }
+        active: { type: boolean }
+        core: { type: boolean }
+        usageCount: { type: [integer, 'null'], format: int64 }
+        version: { type: integer }
+        updatedAt: { type: string, format: date-time }
+
+    AdminActivityTypeDetail:
+      type: object
+      required: [code, nameVi, category, metLight, metModerate, metVigorous, hasDistance, sortOrder, active, core, aliases, usageCount, distinctUsers, lastUsedAt, version, updatedAt]
+      properties:
+        code: { type: string }
+        nameVi: { type: string }
+        category: { $ref: '#/components/schemas/ActivityCategory' }
+        metLight: { type: [number, 'null'] }
+        metModerate: { type: number }
+        metVigorous: { type: [number, 'null'] }
+        hasDistance: { type: boolean }
+        sortOrder: { type: integer }
+        active: { type: boolean }
+        core: { type: boolean }
+        aliases:
+          type: array
+          items: { type: string }
+        usageCount: { type: integer, format: int64 }
+        distinctUsers: { type: integer, format: int64 }
+        lastUsedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+        updatedAt: { type: string, format: date-time }
+
+    AdminChronicConditionItem:
+      type: object
+      required: [id, code, name, description, active, hasMenuRules, menuRuleEffect, userCount, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        active: { type: boolean }
+        hasMenuRules: { type: boolean }
+        menuRuleEffect: { $ref: '#/components/schemas/MenuRuleEffect' }
+        userCount: { type: [integer, 'null'], format: int64 }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminChronicConditionDetail:
+      type: object
+      required: [id, code, name, description, active, hasMenuRules, menuRuleEffect, userCount, affectedUsers, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        active: { type: boolean }
+        hasMenuRules: { type: boolean }
+        menuRuleEffect: { $ref: '#/components/schemas/MenuRuleEffect' }
+        userCount: { type: integer, format: int64 }
+        affectedUsers: { type: [integer, 'null'], format: int64 }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    # PAGE DATA SCHEMAS
+    PageAdminUserListItem:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminUserListItem' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    PageAdminAuditLogResponse:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminAuditLogResponse' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    PageAdminFoodListItem:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminFoodListItem' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    PageAdminIngredientListItem:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminIngredientListItem' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    PageAdminBarcodeFailureResponse:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminBarcodeFailureResponse' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    PageAdminFoodSubmissionListItem:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminFoodSubmissionListItem' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    PageAdminActivityTypeItem:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminActivityTypeItem' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    PageAdminChronicConditionItem:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminChronicConditionItem' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+
+    # API RESPONSE WRAPPERS
+    ApiResponseAdminUserPage:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/PageAdminUserListItem' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminUserDetail:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminUserDetail' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminDeviceList:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { type: array, items: { $ref: '#/components/schemas/AdminDeviceResponse' } }
+        error: { type: 'null', example: null }
+    ApiResponseAdminSessionList:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { type: array, items: { $ref: '#/components/schemas/AdminSessionResponse' } }
+        error: { type: 'null', example: null }
+    ApiResponseAdminAuditLogPage:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/PageAdminAuditLogResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminFoodPage:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/PageAdminFoodListItem' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminFoodDetail:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminFoodDetail' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminIngredientPage:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/PageAdminIngredientListItem' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminIngredientDetail:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminIngredientDetail' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminBarcodeFailurePage:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/PageAdminBarcodeFailureResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminBarcodeFailure:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminBarcodeFailureResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminAiClassList:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { type: array, items: { $ref: '#/components/schemas/AdminAiClassResponse' } }
+        error: { type: 'null', example: null }
+    ApiResponseAdminAiClass:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminAiClassResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminFoodSubmissionPage:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/PageAdminFoodSubmissionListItem' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminFoodSubmissionDetail:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminFoodSubmissionDetail' }
+        error: { type: 'null', example: null }
+    ApiResponseCsvImportResult:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/CsvImportResult' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminActivityTypePage:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/PageAdminActivityTypeItem' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminActivityTypeDetail:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminActivityTypeDetail' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminChronicConditionPage:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/PageAdminChronicConditionItem' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminChronicConditionDetail:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminChronicConditionDetail' }
+        error: { type: 'null', example: null }
