@@ -40,7 +40,7 @@ Repository này chứa **Backend chính** (Spring Boot). Các thành phần khá
 ## Tính năng chính
 
 - **Tài khoản & hồ sơ sức khoẻ:** đăng ký/đăng nhập (Email, Google OAuth2), khôi phục mật khẩu, thể trạng – mục tiêu cân nặng – dị ứng; tự tính BMI, TDEE, mục tiêu calo hàng ngày.
-- **Quản trị người dùng (Admin):** tìm kiếm/lọc người dùng, xem chi tiết tài khoản/thiết bị/phiên đăng nhập, khóa/mở khóa và thu hồi phiên tức thì (Redis + WebSocket), gửi lại email xác thực/đặt lại mật khẩu, gán/gỡ quyền admin (bảo vệ admin cuối), nhật ký thao tác (`admin_audit_logs`).
+- **Quản trị người dùng (Admin):** tìm kiếm/lọc người dùng, xem chi tiết tài khoản/thiết bị/phiên đăng nhập, khóa/mở khóa và thu hồi phiên tức thì, gán/gỡ quyền, nhật ký thao tác (admin logs).
 - **Dinh dưỡng & bữa ăn:** nhật ký bữa ăn (Sáng/Trưa/Tối/Bữa phụ), nhận diện món ăn qua ảnh, tra cứu món, quét mã vạch, món ăn tuỳ chỉnh.
 - **Kế hoạch bữa ăn & trợ lý AI:** gợi ý thực đơn cá nhân hoá theo calo/dị ứng/ngân sách, chatbot tư vấn dinh dưỡng.
 - **Vận động & chỉ số cơ thể:** nhật ký tập luyện, đồng bộ Google Fit, lịch sử cân nặng, nước uống.
@@ -120,12 +120,6 @@ Mailpit mở SMTP tại `localhost:1025` (khớp giá trị mặc định `MAIL_
 ```bash
 ./gradlew bootRun
 ```
-
-Profile mặc định là `dev`. Flyway tự động chạy migration khi ứng dụng khởi động.
-
-Kiểm tra nhanh:
-
-- Health check: http://localhost:8080/actuator/health
 
 ## Database & Migration
 
