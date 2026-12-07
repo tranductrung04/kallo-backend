@@ -35,7 +35,7 @@ VALUES
     ('HANDBALL', 'Bóng ném', 'SPORT', 8.0, FALSE, 27),
     ('CROQUET', 'Bóng cửa', 'SPORT', 2.5, FALSE, 28),
     ('BILLIARDS', 'Bi-da', 'SPORT', 2.5, FALSE, 29),
-    ('RACQUETBALL', 'Bóng vợt', 'SPORT', 7.0, FALSE, 30),
+    ('RACQUETBALL', 'Bóng vợt Racquetball', 'SPORT', 7.0, FALSE, 30),
     ('SQUASH', 'Bóng quần', 'SPORT', 9.0, FALSE, 31),
     ('WATER_POLO', 'Bóng nước', 'SPORT', 8.0, FALSE, 32),
     ('STRETCHING', 'Bài tập giãn cơ', 'MIND_BODY', 2.5, FALSE, 33),
@@ -43,7 +43,7 @@ VALUES
     ('ARCHERY', 'Bắn cung', 'SPORT', 3.5, FALSE, 35),
     ('VOLLEYBALL', 'Bóng chuyền', 'SPORT', 4.0, FALSE, 36),
     ('RUGBY', 'Bóng bầu dục', 'SPORT', 8.0, FALSE, 37),
-    ('LACROSSE', 'Bóng vợt', 'SPORT', 8.0, FALSE, 38),
+    ('LACROSSE', 'Bóng vợt Lacrosse', 'SPORT', 8.0, FALSE, 38),
     ('BARRE', 'Barre', 'MIND_BODY', 4.0, FALSE, 39),
     ('SOFTBALL', 'Bóng chày nữ', 'SPORT', 5.0, FALSE, 40),
     ('ELLIPTICAL', 'Máy elliptical', 'CARDIO', 7.0, FALSE, 41),
@@ -98,19 +98,31 @@ VALUES
 ON CONFLICT (code) DO NOTHING;
 
 -- ============================================================
--- 2. GAME: badges (8 entries)
+-- 2. GAME: badges (13 entries covering all 11 rule types)
 -- ============================================================
-INSERT INTO badges (code, name, description, icon_key, rule_type, threshold, points, active, sort_order)
-VALUES
-    ('FIRST_LOG', 'Bước đầu tiên', 'Ghi nhật ký đầu tiên', 'first-log', 'FIRST_LOG', 1, 10, TRUE, 1),
-    ('STREAK_7', 'Kiên trì 7 ngày', 'Hoàn thành mục tiêu 7 ngày liên tiếp', 'streak-7', 'STREAK_DAYS', 7, 20, TRUE, 2),
-    ('STREAK_30', 'Kiên trì 30 ngày', 'Hoàn thành mục tiêu 30 ngày liên tiếp', 'streak-30', 'STREAK_DAYS', 30, 50, TRUE, 3),
-    ('STREAK_100', 'Kiên trì 100 ngày', 'Hoàn thành mục tiêu 100 ngày liên tiếp', 'streak-100', 'STREAK_DAYS', 100, 150, TRUE, 4),
-    ('FIRST_FRIEND', 'Người bạn đầu tiên', 'Kết nối với người bạn đầu tiên', 'first-friend', 'FRIENDS_COUNT', 1, 10, TRUE, 5),
-    ('CHALLENGER_1', 'Người thử thách', 'Hoàn thành thử thách đầu tiên', 'challenger-1', 'CHALLENGES_COMPLETED', 1, 20, TRUE, 6),
-    ('CHALLENGER_5', 'Bậc thầy thử thách', 'Hoàn thành 5 thử thách', 'challenger-5', 'CHALLENGES_COMPLETED', 5, 60, TRUE, 7),
-    ('WEIGHT_GOAL_REACHED', 'Mục tiêu cân nặng', 'Đạt mục tiêu cân nặng', 'weight-goal-reached', 'WEIGHT_GOAL_REACHED', NULL, 100, FALSE, 8)
-ON CONFLICT (code) DO NOTHING;
+INSERT INTO badges (name, description, rule_type, threshold, points, active, sort_order)
+SELECT v.name, v.description, v.rule_type, v.threshold, v.points, v.active, v.sort_order
+FROM (
+    VALUES
+        ('Bước đầu tiên', 'Ghi nhật ký đầu tiên', 'FIRST_LOG', 1, 10, TRUE, 1),
+        ('Kiên trì 7 ngày', 'Hoàn thành mục tiêu 7 ngày liên tiếp', 'STREAK_DAYS', 7, 20, TRUE, 2),
+        ('Kiên trì 30 ngày', 'Hoàn thành mục tiêu 30 ngày liên tiếp', 'STREAK_DAYS', 30, 50, TRUE, 3),
+        ('Kiên trì 100 ngày', 'Hoàn thành mục tiêu 100 ngày liên tiếp', 'STREAK_DAYS', 100, 150, TRUE, 4),
+        ('Người bạn đầu tiên', 'Kết nối với người bạn đầu tiên', 'FRIENDS_COUNT', 1, 10, TRUE, 5),
+        ('Người ghi chép chăm chỉ', 'Ghi nhận 10 bữa ăn vào nhật ký dinh dưỡng', 'MEALS_LOGGED', 10, 20, TRUE, 6),
+        ('Đủ nước mỗi ngày', 'Hoàn thành mục tiêu uống nước trong 7 ngày', 'WATER_GOAL_DAYS', 7, 30, TRUE, 7),
+        ('Cân bằng năng lượng', 'Đạt mục tiêu calo trong 7 ngày', 'CALORIE_GOAL_DAYS', 7, 30, TRUE, 8),
+        ('Năng động mỗi ngày', 'Ghi nhận 5 buổi tập luyện thể chất', 'WORKOUTS_LOGGED', 5, 25, TRUE, 9),
+        ('Bền bỉ vận động', 'Tích lũy tổng cộng 150 phút vận động', 'ACTIVE_MINUTES_TOTAL', 150, 40, TRUE, 10),
+        ('Theo dõi vóc dáng', 'Cập nhật chỉ số cân nặng 5 lần', 'WEIGHT_LOGS_COUNT', 5, 20, TRUE, 11),
+        ('Cột mốc 100 điểm', 'Tích lũy tổng cộng 100 điểm thưởng', 'TOTAL_POINTS', 100, 30, TRUE, 12),
+        ('Đầu bếp có kế hoạch', 'Tạo thực đơn dinh dưỡng đầu tiên', 'MEAL_PLANS_CREATED', 1, 15, TRUE, 13)
+) AS v(name, description, rule_type, threshold, points, active, sort_order)
+WHERE NOT EXISTS (
+    SELECT 1 FROM badges b
+    WHERE b.rule_type = v.rule_type
+      AND b.threshold = v.threshold
+);
 
 -- ============================================================
 -- 3. PROFILE: chronic_conditions (5 entries)
@@ -124,7 +136,8 @@ INSERT INTO chronic_conditions (id, code, name, description, is_active) VALUES
 ON CONFLICT (code) DO NOTHING;
 
 -- ============================================================
--- 4. FOOD: ingredients — 10 nhóm nguyên liệu dị ứng nền chuẩn hệ thống
+-- 4. FOOD: ingredients — 10 nhóm nguyên liệu dị ứng (is_allergen = true)
+--    + 28 nguyên liệu nấu ăn thông dụng (is_allergen = false) = 38 entries
 -- ============================================================
 INSERT INTO ingredients (id, code, name, calories_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, sugar_per_100g, fiber_per_100g, is_allergen, source, is_active) VALUES
 ('00000000-0000-0000-0000-000000000001', 'PEANUT', 'Đậu phụng (Lạc)', 567.0, 25.8, 16.1, 49.2, 4.7, 8.5, true, 'SYSTEM', true),
@@ -136,7 +149,41 @@ INSERT INTO ingredients (id, code, name, calories_per_100g, protein_per_100g, ca
 ('00000000-0000-0000-0000-000000000007', 'FISH', 'Cá các loại', 206.0, 22.0, 0.0, 12.0, 0.0, 0.0, true, 'SYSTEM', true),
 ('00000000-0000-0000-0000-000000000008', 'CRUSTACEANS', 'Giáp xác (Tôm, Cua, Ghẹ)', 99.0, 24.0, 0.2, 0.3, 0.0, 0.0, true, 'SYSTEM', true),
 ('00000000-0000-0000-0000-000000000009', 'SESAME', 'Vừng (Mè)', 573.0, 17.7, 23.4, 49.7, 0.3, 11.8, true, 'SYSTEM', true),
-('00000000-0000-0000-0000-000000000010', 'MOLLUSCS', 'Thân mềm (Ốc, Mực, Nghêu, Sò)', 92.0, 16.0, 3.0, 1.4, 0.0, 0.0, true, 'SYSTEM', true)
+('00000000-0000-0000-0000-000000000010', 'MOLLUSCS', 'Thân mềm (Ốc, Mực, Nghêu, Sò)', 92.0, 16.0, 3.0, 1.4, 0.0, 0.0, true, 'SYSTEM', true),
+-- Nguyên liệu nấu ăn thông dụng (is_allergen = false)
+-- Nhóm Tinh bột & Ngũ cốc (không chứa gluten)
+('00000000-0000-0000-0000-000000000101', 'RICE_WHITE', 'Gạo tẻ trắng (khô)', 365.0, 7.1, 80.0, 0.7, 0.1, 1.3, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000102', 'RICE_BROWN', 'Gạo lứt (khô)', 362.0, 7.5, 76.2, 2.7, 0.7, 3.4, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000103', 'STICKY_RICE', 'Gạo nếp (khô)', 370.0, 6.8, 81.7, 0.6, 0.1, 2.8, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000104', 'RICE_NOODLE', 'Bánh phở / Bún tươi', 110.0, 1.7, 25.0, 0.2, 0.1, 0.5, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000105', 'SWEET_POTATO', 'Khoai lang', 86.0, 1.6, 20.1, 0.1, 4.2, 3.0, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000106', 'POTATO', 'Khoai tây', 77.0, 2.0, 17.5, 0.1, 0.8, 2.2, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000107', 'OATS', 'Yến mạch cán dẹt', 389.0, 16.9, 66.3, 6.9, 0.0, 10.6, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000108', 'CORN', 'Ngô (Bắp) ngọt', 86.0, 3.3, 18.7, 1.4, 6.3, 2.0, false, 'SYSTEM', true),
+-- Nhóm Thịt gia súc & Gia cầm
+('00000000-0000-0000-0000-000000000109', 'PORK_LEAN', 'Thịt heo nạc thăn', 143.0, 21.0, 0.0, 6.0, 0.0, 0.0, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000110', 'PORK_BELLY', 'Thịt ba chỉ heo', 394.0, 14.0, 0.0, 37.0, 0.0, 0.0, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000111', 'BEEF_LEAN', 'Thịt thăn bò', 142.0, 22.0, 0.0, 5.5, 0.0, 0.0, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000112', 'CHICKEN_BREAST', 'Ức gà không da', 165.0, 31.0, 0.0, 3.6, 0.0, 0.0, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000113', 'CHICKEN_THIGH', 'Đùi gà', 209.0, 26.0, 0.0, 10.9, 0.0, 0.0, false, 'SYSTEM', true),
+-- Nhóm Rau củ & Nấm
+('00000000-0000-0000-0000-000000000114', 'WATER_SPINACH', 'Rau muống', 19.0, 2.6, 3.1, 0.2, 0.0, 2.1, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000115', 'BROCCOLI', 'Bông cải xanh', 34.0, 2.8, 6.6, 0.4, 1.7, 2.6, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000116', 'BOK_CHOY', 'Cải thìa / Cải ngọt', 13.0, 1.5, 2.2, 0.2, 1.2, 1.0, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000117', 'TOMATO', 'Cà chua', 18.0, 0.9, 3.9, 0.2, 2.6, 1.2, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000118', 'CUCUMBER', 'Dưa leo (Dưa chuột)', 15.0, 0.7, 3.6, 0.1, 1.7, 0.5, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000119', 'CARROT', 'Cà rốt', 41.0, 0.9, 9.6, 0.2, 4.7, 2.8, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000120', 'ONION', 'Hành tây', 40.0, 1.1, 9.3, 0.1, 4.2, 1.7, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000121', 'SHIITAKE', 'Nấm hương / Nấm đông cô', 34.0, 2.2, 6.8, 0.5, 2.4, 2.5, false, 'SYSTEM', true),
+-- Nhóm Trái cây
+('00000000-0000-0000-0000-000000000122', 'BANANA', 'Chuối chín', 89.0, 1.1, 22.8, 0.3, 12.2, 2.6, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000123', 'APPLE', 'Táo tươi', 52.0, 0.3, 13.8, 0.2, 10.4, 2.4, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000124', 'AVOCADO', 'Quả bơ', 160.0, 2.0, 8.5, 14.7, 0.7, 6.7, false, 'SYSTEM', true),
+-- Nhóm Dầu ăn & Gia vị
+('00000000-0000-0000-0000-000000000125', 'OLIVE_OIL', 'Dầu ô liu / Dầu thực vật', 884.0, 0.0, 0.0, 100.0, 0.0, 0.0, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000126', 'SUGAR_WHITE', 'Đường cát trắng', 387.0, 0.0, 100.0, 0.0, 100.0, 0.0, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000127', 'HONEY', 'Mật ong', 304.0, 0.3, 82.4, 0.0, 82.1, 0.2, false, 'SYSTEM', true),
+('00000000-0000-0000-0000-000000000128', 'GARLIC', 'Tỏi tươi', 149.0, 6.4, 33.1, 0.5, 1.0, 2.1, false, 'SYSTEM', true)
 ON CONFLICT (id) DO NOTHING;
 
 -- ============================================================
@@ -506,3 +553,12 @@ INSERT INTO food_ingredients (food_id, ingredient_id, quantity_grams) VALUES
 ('10000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000002', 45.0)
 ON CONFLICT (food_id, ingredient_id) DO UPDATE SET
     quantity_grams = EXCLUDED.quantity_grams;
+
+-- ============================================================
+-- 7. FOOD: ai_food_classes (67 lớp VietFood68 từ bảng foods)
+-- ============================================================
+INSERT INTO ai_food_classes (class_id, label)
+SELECT vietfood_class_id, name_unaccented
+FROM foods
+WHERE vietfood_class_id IS NOT NULL
+ON CONFLICT (class_id) DO NOTHING;

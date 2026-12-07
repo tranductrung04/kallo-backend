@@ -41,8 +41,9 @@ CREATE TABLE users (
     avatar_url     VARCHAR(500),
     role           VARCHAR(20) NOT NULL DEFAULT 'USER',
     status         VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
-    timezone       VARCHAR(50) NOT NULL DEFAULT 'Asia/Ho_Chi_Minh',
-    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    timezone           VARCHAR(50) NOT NULL DEFAULT 'Asia/Ho_Chi_Minh',
+    tokens_valid_after TIMESTAMPTZ,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT chk_users_credential CHECK (
         password_hash IS NOT NULL
@@ -57,6 +58,15 @@ CREATE UNIQUE INDEX uq_users_google_sub ON users (google_sub)
 
 CREATE INDEX idx_users_display_name_prefix
     ON users (lower(display_name) text_pattern_ops);
+
+CREATE INDEX idx_users_created_at
+    ON users (created_at DESC, id);
+
+CREATE INDEX idx_users_email_trgm
+    ON users USING gin (lower(email) gin_trgm_ops);
+
+CREATE INDEX idx_users_display_name_trgm
+    ON users USING gin (lower(display_name) gin_trgm_ops);
 
 CREATE TABLE refresh_tokens (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -100,7 +110,8 @@ CREATE INDEX idx_email_verification_user
     ON email_verification_tokens (user_id, created_at DESC);
 
 -- ============================================================
--- SYS module: device_tokens, notifications, notification_settings
+-- SYS module: device_tokens, notifications, notification_settings,
+-- notification_templates, notification_campaigns
 -- ============================================================
 CREATE TABLE device_tokens (
     id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -115,6 +126,8 @@ CREATE TABLE device_tokens (
 
 CREATE UNIQUE INDEX uq_device_tokens_token ON device_tokens (token);
 CREATE INDEX idx_device_tokens_user ON device_tokens (user_id);
+CREATE INDEX idx_device_tokens_platform_version
+    ON device_tokens (platform, app_version, user_id);
 
 CREATE TABLE notifications (
     id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -137,6 +150,8 @@ CREATE INDEX idx_notifications_user_created
     ON notifications (user_id, created_at DESC, id DESC);
 CREATE INDEX idx_notifications_user_unread
     ON notifications (user_id) WHERE is_read = FALSE AND deleted_at IS NULL;
+CREATE INDEX idx_notifications_campaign_dedupe
+    ON notifications (dedupe_key) WHERE dedupe_key LIKE 'campaign:%';
 
 CREATE TABLE notification_settings (
     user_id                     UUID PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
@@ -163,8 +178,87 @@ CREATE TABLE notification_settings (
     CONSTRAINT chk_calorie_threshold CHECK (calorie_alert_threshold_pct BETWEEN 100 AND 200)
 );
 
+CREATE TABLE notification_templates (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code          VARCHAR(50)   NOT NULL UNIQUE,
+    name          VARCHAR(100)  NOT NULL,
+    description   VARCHAR(500),
+    title_vi      VARCHAR(200)  NOT NULL,
+    body_vi       VARCHAR(1000) NOT NULL,
+    title_en      VARCHAR(200),
+    body_en       VARCHAR(1000),
+    push_title_vi VARCHAR(200),
+    push_body_vi  VARCHAR(1000),
+    push_title_en VARCHAR(200),
+    push_body_en  VARCHAR(1000),
+    deep_link     VARCHAR(200),
+    active        BOOLEAN       NOT NULL DEFAULT TRUE,
+    version       INTEGER       NOT NULL DEFAULT 0,
+    created_by    UUID          NOT NULL,
+    updated_by    UUID          NOT NULL,
+    created_at    TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    CONSTRAINT chk_notification_templates_code
+        CHECK (code ~ '^[A-Z][A-Z0-9_]{1,49}$')
+);
+
+CREATE INDEX idx_notification_templates_active
+    ON notification_templates (active, code);
+
+CREATE TABLE notification_campaigns (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    client_request_id UUID          NOT NULL,
+    request_hash      VARCHAR(64)   NOT NULL,
+    template_id       UUID REFERENCES notification_templates (id),
+    name              VARCHAR(150)  NOT NULL,
+    status            VARCHAR(20)   NOT NULL,
+    audience_filter   JSONB         NOT NULL DEFAULT '{}'::jsonb,
+    variables         JSONB         NOT NULL DEFAULT '{}'::jsonb,
+    title_vi          VARCHAR(200)  NOT NULL,
+    body_vi           VARCHAR(1000) NOT NULL,
+    title_en          VARCHAR(200),
+    body_en           VARCHAR(1000),
+    push_title_vi     VARCHAR(200),
+    push_body_vi      VARCHAR(1000),
+    push_title_en     VARCHAR(200),
+    push_body_en      VARCHAR(1000),
+    deep_link         VARCHAR(200),
+    scheduled_at      TIMESTAMPTZ,
+    started_at        TIMESTAMPTZ,
+    completed_at      TIMESTAMPTZ,
+    cancelled_at      TIMESTAMPTZ,
+    cancel_reason     VARCHAR(500),
+    reason            VARCHAR(500),
+    estimated_users   INTEGER       NOT NULL DEFAULT 0 CHECK (estimated_users >= 0),
+    targeted_users    INTEGER       NOT NULL DEFAULT 0 CHECK (targeted_users >= 0),
+    delivered_in_app  INTEGER       NOT NULL DEFAULT 0 CHECK (delivered_in_app >= 0),
+    push_dispatched   INTEGER       NOT NULL DEFAULT 0 CHECK (push_dispatched >= 0),
+    suppressed_count  INTEGER       NOT NULL DEFAULT 0 CHECK (suppressed_count >= 0),
+    duplicate_count   INTEGER       NOT NULL DEFAULT 0 CHECK (duplicate_count >= 0),
+    failed_count      INTEGER       NOT NULL DEFAULT 0 CHECK (failed_count >= 0),
+    failure_summary   VARCHAR(500),
+    version           INTEGER       NOT NULL DEFAULT 0,
+    created_by        UUID          NOT NULL,
+    updated_by        UUID          NOT NULL,
+    cancelled_by      UUID,
+    created_at        TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    updated_at        TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    CONSTRAINT chk_notification_campaigns_status
+        CHECK (status IN ('DRAFT', 'SCHEDULED', 'PROCESSING', 'COMPLETED', 'PARTIAL_FAILED', 'FAILED', 'CANCELLED')),
+    CONSTRAINT uq_notification_campaigns_request
+        UNIQUE (created_by, client_request_id)
+);
+
+CREATE INDEX idx_notification_campaigns_due
+    ON notification_campaigns (scheduled_at ASC) WHERE status = 'SCHEDULED';
+CREATE INDEX idx_notification_campaigns_created
+    ON notification_campaigns (created_at DESC, id DESC);
+CREATE INDEX idx_notification_campaigns_status
+    ON notification_campaigns (status, created_at DESC);
+
 -- ============================================================
--- FOOD module: ingredients, foods, food_ingredients, barcode_misses
+-- FOOD module: ingredients, foods, food_ingredients, barcode_misses,
+-- ai_food_classes, barcode_lookup_failures, food_submissions
 -- ============================================================
 CREATE TABLE ingredients (
     id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -183,6 +277,7 @@ CREATE TABLE ingredients (
     source            VARCHAR(30) NOT NULL DEFAULT 'SYSTEM',
     owner_user_id     UUID REFERENCES users (id) ON DELETE CASCADE,
     is_active         BOOLEAN NOT NULL DEFAULT TRUE,
+    version           INTEGER NOT NULL DEFAULT 0,
 
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -237,9 +332,14 @@ CREATE TABLE foods (
     is_verified           BOOLEAN NOT NULL DEFAULT TRUE,
     owner_user_id         UUID REFERENCES users (id) ON DELETE CASCADE,
     deleted_at            TIMESTAMPTZ,
+    version               INTEGER NOT NULL DEFAULT 0,
+    nutrition_mode        VARCHAR(10) NOT NULL DEFAULT 'MANUAL',
+    allergen_reviewed_at  TIMESTAMPTZ,
 
     created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+    updated_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT chk_foods_nutrition_mode CHECK (nutrition_mode IN ('MANUAL', 'RECIPE'))
 );
 
 CREATE UNIQUE INDEX uq_foods_shared_barcode
@@ -274,6 +374,44 @@ CREATE TABLE barcode_misses (
 );
 
 CREATE INDEX idx_barcode_misses_expiry ON barcode_misses (expires_at);
+
+CREATE TABLE ai_food_classes (
+    class_id   INTEGER PRIMARY KEY CHECK (class_id BETWEEN 0 AND 67 AND class_id <> 27),
+    label      VARCHAR(255) NOT NULL UNIQUE,
+    updated_at TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+CREATE TABLE barcode_lookup_failures (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    barcode       VARCHAR(64) NOT NULL UNIQUE,
+    miss_count    INTEGER     NOT NULL DEFAULT 1,
+    first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    status        VARCHAR(10) NOT NULL DEFAULT 'OPEN'
+                  CHECK (status IN ('OPEN', 'RESOLVED', 'IGNORED')),
+    food_id       UUID REFERENCES foods (id) ON DELETE SET NULL
+);
+
+CREATE INDEX idx_barcode_failures_queue
+    ON barcode_lookup_failures (status, miss_count DESC, last_seen_at DESC);
+
+CREATE TABLE food_submissions (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    food_id           UUID        NOT NULL REFERENCES foods (id) ON DELETE CASCADE,
+    user_id           UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    status            VARCHAR(10) NOT NULL DEFAULT 'PENDING'
+                      CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED')),
+    snapshot          JSONB       NOT NULL,
+    published_food_id UUID REFERENCES foods (id),
+    reviewed_by       UUID,
+    reviewed_at       TIMESTAMPTZ,
+    reject_reason     VARCHAR(500),
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX uq_food_submissions_pending ON food_submissions (food_id) WHERE status = 'PENDING';
+CREATE INDEX idx_food_submissions_queue ON food_submissions (status, created_at);
+CREATE INDEX idx_food_submissions_user  ON food_submissions (user_id, created_at DESC);
 
 -- ============================================================
 -- PROFILE module: user_health_profiles, chronic_conditions,
@@ -321,8 +459,14 @@ CREATE TABLE chronic_conditions (
     name        VARCHAR(150) NOT NULL,
     description TEXT,
     is_active   BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    version     INTEGER NOT NULL DEFAULT 0,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT chk_chronic_conditions_code
+        CHECK (code ~ '^[A-Z][A-Z0-9_]{1,49}$')
 );
+
+CREATE UNIQUE INDEX uq_chronic_conditions_name ON chronic_conditions (lower(name));
 
 CREATE TABLE user_chronic_conditions (
     user_id      UUID NOT NULL REFERENCES user_health_profiles (user_id) ON DELETE CASCADE,
@@ -379,8 +523,23 @@ CREATE TABLE activity_types (
     met_vigorous NUMERIC(4, 1),
     has_distance BOOLEAN NOT NULL DEFAULT FALSE,
     sort_order   INTEGER NOT NULL DEFAULT 0,
-    active       BOOLEAN NOT NULL DEFAULT TRUE
+    active       BOOLEAN NOT NULL DEFAULT TRUE,
+    version      INTEGER NOT NULL DEFAULT 0,
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT chk_activity_types_code
+        CHECK (code ~ '^[A-Z][A-Z0-9_]{1,39}$'),
+    CONSTRAINT chk_activity_types_category
+        CHECK (category IN ('WALKING', 'RUNNING', 'CYCLING', 'SWIMMING',
+                            'MIND_BODY', 'SPORT', 'GYM', 'CARDIO', 'OTHER')),
+    CONSTRAINT chk_activity_types_met_range
+        CHECK ((met_light    IS NULL OR (met_light    > 0 AND met_light    <= 25))
+           AND (met_vigorous IS NULL OR (met_vigorous > 0 AND met_vigorous <= 25))),
+    CONSTRAINT chk_activity_types_met_order
+        CHECK ((met_light    IS NULL OR met_light    <= met_moderate)
+           AND (met_vigorous IS NULL OR met_vigorous >= met_moderate))
 );
+
+CREATE UNIQUE INDEX uq_activity_types_name_vi ON activity_types (lower(name_vi));
 
 CREATE TABLE activity_logs (
     id                     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -420,6 +579,9 @@ CREATE INDEX idx_activity_logs_user_started
 
 CREATE INDEX idx_activity_logs_user_updated
     ON activity_logs (user_id, updated_at);
+
+CREATE INDEX idx_activity_logs_type
+    ON activity_logs (activity_type) WHERE deleted_at IS NULL;
 
 CREATE TABLE health_sync_logs (
     id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -468,13 +630,12 @@ CREATE INDEX idx_body_metrics_user_updated
 CREATE TABLE user_food_logs (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id                 UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    food_id                 UUID REFERENCES foods (id),
+    food_id                 UUID REFERENCES foods (id) ON DELETE SET NULL,
     meal_type               VARCHAR(20) CHECK (meal_type IS NULL OR meal_type IN ('BREAKFAST', 'LUNCH', 'DINNER', 'SNACK')),
     serving_name            VARCHAR(100),
     serving_grams           NUMERIC(6, 1) CHECK (serving_grams IS NULL OR serving_grams > 0),
     serving_quantity        NUMERIC(4, 2) NOT NULL DEFAULT 1.00 CHECK (serving_quantity > 0),
-    source                  VARCHAR(30) NOT NULL DEFAULT 'SEARCH'
-                            CHECK (source IN ('AI_PHOTO', 'BARCODE', 'SEARCH', 'CUSTOM', 'MEAL_PLAN', 'COPY')),
+    source                  VARCHAR(30) NOT NULL DEFAULT 'SEARCH',
     logged_date             DATE,
     logged_at               TIMESTAMPTZ NOT NULL DEFAULT now(),
     image_key               TEXT,
@@ -500,6 +661,9 @@ CREATE TABLE user_food_logs (
     sync_seq                BIGINT NOT NULL DEFAULT nextval('sync_seq'),
     server_updated_at       TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
 
+    CONSTRAINT chk_user_food_logs_source CHECK (
+        source IN ('AI_PHOTO', 'BARCODE', 'SEARCH', 'CUSTOM', 'MEAL_PLAN', 'COPY', 'VOICE')
+    ),
     CONSTRAINT chk_user_food_logs_active_fields CHECK (
         deleted_at IS NOT NULL OR (
             food_id IS NOT NULL
@@ -644,7 +808,7 @@ CREATE INDEX idx_meal_plans_status ON meal_plans (user_id, status);
 CREATE TABLE meal_plan_foods (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     meal_plan_id        UUID NOT NULL REFERENCES meal_plans (id) ON DELETE CASCADE,
-    food_id             UUID NOT NULL REFERENCES foods (id),
+    food_id             UUID NOT NULL REFERENCES foods (id) ON DELETE CASCADE,
     day_index           INTEGER NOT NULL DEFAULT 1 CHECK (day_index BETWEEN 1 AND 7),
     meal_date           DATE NOT NULL,
     meal_type           VARCHAR(20) NOT NULL CHECK (meal_type IN ('BREAKFAST', 'LUNCH', 'DINNER', 'SNACK')),
@@ -670,7 +834,8 @@ CREATE INDEX idx_meal_plan_foods_food ON meal_plan_foods (food_id);
 
 -- ============================================================
 -- GAME module: user_game_settings, friendships, streaks,
--- badges, user_badges, challenges, user_challenges, point_transactions
+-- badges, user_badges, point_transactions, game_adjustments,
+-- streak_day_overrides
 -- ============================================================
 CREATE TABLE user_game_settings (
     user_id      UUID PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
@@ -678,7 +843,7 @@ CREATE TABLE user_game_settings (
     discoverable BOOLEAN     NOT NULL DEFAULT TRUE,
     share_streak BOOLEAN     NOT NULL DEFAULT TRUE,
     share_points BOOLEAN     NOT NULL DEFAULT TRUE,
-    share_steps  BOOLEAN     NOT NULL DEFAULT FALSE,
+    share_steps  BOOLEAN     NOT NULL DEFAULT TRUE,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -717,17 +882,46 @@ CREATE TABLE streaks (
 
 CREATE TABLE badges (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    code        VARCHAR(50)  NOT NULL UNIQUE,
     name        VARCHAR(100) NOT NULL,
     description VARCHAR(500) NOT NULL,
-    icon_key    VARCHAR(200),
     rule_type   VARCHAR(30)  NOT NULL,
     threshold   INTEGER,
     points      INTEGER      NOT NULL DEFAULT 0 CHECK (points >= 0),
     active      BOOLEAN      NOT NULL DEFAULT TRUE,
     sort_order  INTEGER      NOT NULL DEFAULT 0,
+    version     INTEGER      NOT NULL DEFAULT 0,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CONSTRAINT chk_badges_rule_type
+        CHECK (rule_type IN (
+            'FIRST_LOG',
+            'STREAK_DAYS',
+            'FRIENDS_COUNT',
+            'MEALS_LOGGED',
+            'WATER_GOAL_DAYS',
+            'CALORIE_GOAL_DAYS',
+            'WORKOUTS_LOGGED',
+            'ACTIVE_MINUTES_TOTAL',
+            'WEIGHT_LOGS_COUNT',
+            'TOTAL_POINTS',
+            'MEAL_PLANS_CREATED'
+        )),
+    CONSTRAINT chk_badges_threshold
+        CHECK (
+            (rule_type = 'FIRST_LOG' AND threshold = 1)
+            OR (rule_type IN (
+                'STREAK_DAYS',
+                'FRIENDS_COUNT',
+                'MEALS_LOGGED',
+                'WATER_GOAL_DAYS',
+                'CALORIE_GOAL_DAYS',
+                'WORKOUTS_LOGGED',
+                'ACTIVE_MINUTES_TOTAL',
+                'WEIGHT_LOGS_COUNT',
+                'TOTAL_POINTS',
+                'MEAL_PLANS_CREATED'
+            ) AND threshold IS NOT NULL AND threshold > 0)
+        )
 );
 
 CREATE TABLE user_badges (
@@ -739,53 +933,60 @@ CREATE TABLE user_badges (
 );
 
 CREATE INDEX idx_user_badges_user ON user_badges (user_id, earned_at DESC);
-
-CREATE TABLE challenges (
-    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    title         VARCHAR(150)  NOT NULL,
-    description   VARCHAR(1000) NOT NULL,
-    metric        VARCHAR(30)   NOT NULL,
-    target_value  INTEGER       NOT NULL CHECK (target_value > 0),
-    start_date    DATE          NOT NULL,
-    end_date      DATE          NOT NULL,
-    points_reward INTEGER       NOT NULL DEFAULT 0 CHECK (points_reward >= 0),
-    badge_id      UUID REFERENCES badges (id),
-    active        BOOLEAN       NOT NULL DEFAULT TRUE,
-    created_at    TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    updated_at    TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    CONSTRAINT chk_challenges_dates CHECK (end_date >= start_date)
-);
-
-CREATE INDEX idx_challenges_active_end ON challenges (active, end_date);
-
-CREATE TABLE user_challenges (
-    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id           UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    challenge_id      UUID        NOT NULL REFERENCES challenges (id),
-    progress          INTEGER     NOT NULL DEFAULT 0 CHECK (progress >= 0),
-    status            VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
-    joined_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
-    joined_local_date DATE        NOT NULL,
-    completed_at      TIMESTAMPTZ,
-    updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT uq_user_challenges UNIQUE (user_id, challenge_id),
-    CONSTRAINT chk_user_challenges_status CHECK (status IN ('ACTIVE', 'COMPLETED', 'EXPIRED'))
-);
-
-CREATE INDEX idx_user_challenges_user ON user_challenges (user_id, status);
-CREATE INDEX idx_user_challenges_challenge ON user_challenges (challenge_id);
+CREATE INDEX idx_user_badges_badge ON user_badges (badge_id, earned_at DESC);
 
 CREATE TABLE point_transactions (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id     UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    points      INTEGER     NOT NULL CHECK (points > 0),
+    points      INTEGER     NOT NULL,
     source_type VARCHAR(30) NOT NULL,
     source_id   UUID        NOT NULL,
     occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT chk_point_transactions_points
+        CHECK (points <> 0 AND (points > 0 OR source_type = 'ADMIN_ADJUSTMENT')),
     CONSTRAINT uq_point_source UNIQUE (user_id, source_type, source_id)
 );
 
 CREATE INDEX idx_point_transactions_user_time ON point_transactions (user_id, occurred_at);
+CREATE INDEX idx_point_transactions_source ON point_transactions (source_type, source_id);
+
+CREATE TABLE game_adjustments (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id           UUID         NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    actor_id          UUID         NOT NULL,
+    kind              VARCHAR(20)  NOT NULL,
+    points_delta      INTEGER,
+    date_from         DATE,
+    date_to           DATE,
+    reset_longest     BOOLEAN      NOT NULL DEFAULT FALSE,
+    reason            VARCHAR(500) NOT NULL,
+    client_request_id UUID         NOT NULL,
+    request_hash      VARCHAR(64)  NOT NULL,
+    before_state      JSONB        NOT NULL,
+    after_state       JSONB        NOT NULL,
+    created_at        TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CONSTRAINT chk_game_adjustments_kind
+        CHECK (kind IN ('POINTS', 'STREAK_GRANT', 'STREAK_REVOKE', 'STREAK_CLEAR')),
+    CONSTRAINT chk_game_adjustments_shape
+        CHECK (   (kind = 'POINTS' AND points_delta IS NOT NULL AND points_delta <> 0
+                   AND date_from IS NULL AND date_to IS NULL)
+               OR (kind <> 'POINTS' AND points_delta IS NULL
+                   AND date_from IS NOT NULL AND date_to IS NOT NULL AND date_to >= date_from)),
+    CONSTRAINT chk_game_adjustments_reason
+        CHECK (char_length(btrim(reason)) >= 5),
+    CONSTRAINT uq_game_adjustments_request UNIQUE (actor_id, client_request_id)
+);
+
+CREATE INDEX idx_game_adjustments_user ON game_adjustments (user_id, created_at DESC);
+
+CREATE TABLE streak_day_overrides (
+    user_id       UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    local_date    DATE        NOT NULL,
+    kind          VARCHAR(10) NOT NULL CHECK (kind IN ('GRANT', 'REVOKE')),
+    adjustment_id UUID        NOT NULL REFERENCES game_adjustments (id),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, local_date)
+);
 
 -- ============================================================
 -- CHAT module: conversations, chat_messages
@@ -861,3 +1062,41 @@ CREATE UNIQUE INDEX uq_chat_messages_pending_assistant
 ALTER TABLE conversations
     ADD CONSTRAINT fk_conversations_summarized_through_message
         FOREIGN KEY (summarized_through_message_id) REFERENCES chat_messages (id) ON DELETE SET NULL;
+
+-- ============================================================
+-- ADMIN module: admin_audit_logs
+-- ============================================================
+CREATE TABLE admin_audit_logs (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    actor_id    UUID        NOT NULL,
+    action      VARCHAR(50) NOT NULL,
+    target_type VARCHAR(30) NOT NULL,
+    target_id   UUID        NOT NULL,
+    target_key  VARCHAR(100),
+    reason      VARCHAR(500),
+    metadata    JSONB       NOT NULL DEFAULT '{}'::jsonb,
+    ip_address  VARCHAR(45),
+    request_id  VARCHAR(100),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE OR REPLACE FUNCTION prevent_admin_audit_log_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RAISE EXCEPTION 'admin_audit_logs is immutable: % is not allowed', TG_OP;
+END;
+$$;
+
+CREATE TRIGGER trg_admin_audit_logs_immutable
+    BEFORE UPDATE OR DELETE ON admin_audit_logs
+    FOR EACH ROW
+    EXECUTE FUNCTION prevent_admin_audit_log_mutation();
+
+CREATE INDEX idx_admin_audit_target      ON admin_audit_logs (target_id, created_at DESC);
+CREATE INDEX idx_admin_audit_target_type ON admin_audit_logs (target_type, target_id, created_at DESC);
+CREATE INDEX idx_admin_audit_target_key  ON admin_audit_logs (target_type, target_key, created_at DESC)
+    WHERE target_key IS NOT NULL;
+CREATE INDEX idx_admin_audit_actor       ON admin_audit_logs (actor_id, created_at DESC);
+CREATE INDEX idx_admin_audit_time        ON admin_audit_logs (created_at DESC);
