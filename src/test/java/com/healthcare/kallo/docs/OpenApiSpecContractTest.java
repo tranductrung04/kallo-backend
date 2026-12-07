@@ -2,8 +2,27 @@ package com.healthcare.kallo.docs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.healthcare.kallo.controller.act.ActivityController;
+import com.healthcare.kallo.controller.act.ActivityTypeController;
+import com.healthcare.kallo.controller.act.BodyMetricController;
+import com.healthcare.kallo.controller.act.HealthSyncController;
+import com.healthcare.kallo.controller.act.WeightLogController;
+import com.healthcare.kallo.controller.admin.AdminActivityTypeController;
+import com.healthcare.kallo.controller.admin.AdminAiClassController;
+import com.healthcare.kallo.controller.admin.AdminAuditLogController;
+import com.healthcare.kallo.controller.admin.AdminBarcodeController;
+import com.healthcare.kallo.controller.admin.AdminChronicConditionController;
+import com.healthcare.kallo.controller.admin.AdminDataTransferController;
+import com.healthcare.kallo.controller.admin.AdminFoodController;
+import com.healthcare.kallo.controller.admin.AdminFoodSubmissionController;
+import com.healthcare.kallo.controller.admin.AdminIngredientController;
+import com.healthcare.kallo.controller.admin.AdminUserController;
+import com.healthcare.kallo.controller.auth.AuthController;
+import com.healthcare.kallo.controller.auth.UserController;
+import com.healthcare.kallo.controller.chat.ChatController;
 import com.healthcare.kallo.controller.food.BarcodeController;
 import com.healthcare.kallo.controller.food.FoodController;
+import com.healthcare.kallo.controller.food.FoodSubmissionController;
 import com.healthcare.kallo.controller.food.IngredientController;
 import com.healthcare.kallo.controller.game.AdminBadgeController;
 import com.healthcare.kallo.controller.game.AdminGameAdjustmentController;
@@ -39,6 +58,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -48,7 +68,18 @@ class OpenApiSpecContractTest {
 
   @Test
   void nutriPlanFoodAndProfileSpecsAreValidYamlWithZeroBrokenRefs() throws Exception {
-    for (String filename : List.of("nutri.yaml", "plan.yaml", "food.yaml", "profile.yaml", "game.yaml", "sys.yaml")) {
+    for (String filename :
+        List.of(
+            "auth.yaml",
+            "profile.yaml",
+            "food.yaml",
+            "nutri.yaml",
+            "plan.yaml",
+            "act.yaml",
+            "chat.yaml",
+            "game.yaml",
+            "sys.yaml",
+            "admin.yaml")) {
       Map<String, Object> root = loadSpec(filename);
       assertThat(root.get("openapi")).as(filename).isEqualTo("3.1.0");
       assertThat(root).containsKeys("info", "paths", "components");
@@ -69,6 +100,10 @@ class OpenApiSpecContractTest {
 
   @Test
   void nutriAndPlanSpecsMatchAllControllerEndpointsExactly() throws Exception {
+    Set<String> authActual = extractEndpoints(AuthController.class, UserController.class);
+    Set<String> authSpec = extractSpecEndpoints(loadSpec("auth.yaml"));
+    assertThat(authSpec).containsExactlyInAnyOrderElementsOf(authActual);
+
     Set<String> nutriActual =
         extractEndpoints(
             FoodLogController.class, WaterLogController.class, DailySummaryController.class);
@@ -81,7 +116,10 @@ class OpenApiSpecContractTest {
 
     Set<String> foodActual =
         extractEndpoints(
-            FoodController.class, IngredientController.class, BarcodeController.class);
+            FoodController.class,
+            IngredientController.class,
+            BarcodeController.class,
+            FoodSubmissionController.class);
     Set<String> foodSpec = extractSpecEndpoints(loadSpec("food.yaml"));
     assertThat(foodSpec).containsExactlyInAnyOrderElementsOf(foodActual);
 
@@ -90,6 +128,20 @@ class OpenApiSpecContractTest {
             ProfileController.class, AllergyController.class, ChronicConditionController.class);
     Set<String> profileSpec = extractSpecEndpoints(loadSpec("profile.yaml"));
     assertThat(profileSpec).containsExactlyInAnyOrderElementsOf(profileActual);
+
+    Set<String> actActual =
+        extractEndpoints(
+            WeightLogController.class,
+            BodyMetricController.class,
+            ActivityTypeController.class,
+            ActivityController.class,
+            HealthSyncController.class);
+    Set<String> actSpec = extractSpecEndpoints(loadSpec("act.yaml"));
+    assertThat(actSpec).containsExactlyInAnyOrderElementsOf(actActual);
+
+    Set<String> chatActual = extractEndpoints(ChatController.class);
+    Set<String> chatSpec = extractSpecEndpoints(loadSpec("chat.yaml"));
+    assertThat(chatSpec).containsExactlyInAnyOrderElementsOf(chatActual);
 
     Set<String> gameActual =
         extractEndpoints(
@@ -116,6 +168,21 @@ class OpenApiSpecContractTest {
             AdminNotificationCampaignController.class);
     Set<String> sysSpec = extractSpecEndpoints(loadSpec("sys.yaml"));
     assertThat(sysSpec).containsExactlyInAnyOrderElementsOf(sysActual);
+
+    Set<String> adminActual =
+        extractEndpoints(
+            AdminUserController.class,
+            AdminAuditLogController.class,
+            AdminFoodController.class,
+            AdminIngredientController.class,
+            AdminBarcodeController.class,
+            AdminAiClassController.class,
+            AdminFoodSubmissionController.class,
+            AdminDataTransferController.class,
+            AdminActivityTypeController.class,
+            AdminChronicConditionController.class);
+    Set<String> adminSpec = extractSpecEndpoints(loadSpec("admin.yaml"));
+    assertThat(adminSpec).containsExactlyInAnyOrderElementsOf(adminActual);
   }
 
   @SuppressWarnings("unchecked")
@@ -186,6 +253,7 @@ class OpenApiSpecContractTest {
         addMappedEndpoint(endpoints, prefix, "GET", method.getAnnotation(GetMapping.class) != null ? method.getAnnotation(GetMapping.class).value() : null);
         addMappedEndpoint(endpoints, prefix, "POST", method.getAnnotation(PostMapping.class) != null ? method.getAnnotation(PostMapping.class).value() : null);
         addMappedEndpoint(endpoints, prefix, "PUT", method.getAnnotation(PutMapping.class) != null ? method.getAnnotation(PutMapping.class).value() : null);
+        addMappedEndpoint(endpoints, prefix, "PATCH", method.getAnnotation(PatchMapping.class) != null ? method.getAnnotation(PatchMapping.class).value() : null);
         addMappedEndpoint(endpoints, prefix, "DELETE", method.getAnnotation(DeleteMapping.class) != null ? method.getAnnotation(DeleteMapping.class).value() : null);
       }
     }

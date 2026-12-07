@@ -13,8 +13,9 @@ info:
     5. **Tự động đồng bộ Recipe:** Khi sửa chỉ số một nguyên liệu cá nhân, toàn bộ món Recipe của người dùng đó sẽ tự động được cập nhật lại chỉ số dinh dưỡng.
     6. **Tra cứu Mã vạch 3 tầng (Read-Through Cache):** Kiểm tra DB nội bộ (≤ 10ms) -> Kiểm tra Miss Cache 7 ngày -> Tự động truy vấn và đồng bộ từ Open Food Facts v2.
     7. **Bảo toàn dữ liệu (Soft Delete):** Xóa nguyên liệu dùng `is_active = false`, xóa món dùng `deleted_at = now()` giúp không bao giờ làm vỡ lịch sử nhật ký ăn uống ở module NUTRI.
+    8. **Đóng góp món ăn (Food Submissions):** Cho phép người dùng gửi món `USER_CUSTOM` lên hàng đợi duyệt của Admin để công khai vào thư viện chung (tối đa 5 lần/24 giờ).
 
-    Mọi endpoint đều yêu cầu xác thực JWT Bearer Token hợp lệ.
+    Mọi endpoint đều yêu cầu xác thực JWT Bearer Token hợp lệ với email đã xác thực (`email_verified = true`, nếu chưa xác thực trả về `403 EMAIL_NOT_VERIFIED`).
 
 servers:
   - url: http://localhost:8080
@@ -30,6 +31,8 @@ tags:
     description: Quản lý danh mục nguyên liệu hệ thống, nguyên liệu dị ứng và nguyên liệu cá nhân
   - name: barcode
     description: Tra cứu thực phẩm theo mã vạch qua bộ đệm Read-Through Cache & Open Food Facts
+  - name: food-submissions
+    description: Gửi, theo dõi và hủy đề xuất công khai món ăn tùy chỉnh vào danh mục chung
 
 paths:
   # =========================================================================
@@ -58,18 +61,21 @@ paths:
             $ref: '#/components/schemas/FoodCategory'
         - name: page
           in: query
-          description: Số trang (bắt đầu từ 0)
+          description: Số trang (bắt đầu từ 0; giá trị âm tự động ép về 0)
           required: false
           schema:
             type: integer
+            minimum: 0
             default: 0
           example: 0
         - name: size
           in: query
-          description: Số lượng phần tử mỗi trang (tối đa 100)
+          description: Số lượng phần tử mỗi trang (`1..100`; giá trị ngoài khoảng tự động dùng mặc định `20`)
           required: false
           schema:
             type: integer
+            minimum: 1
+            maximum: 100
             default: 20
           example: 20
       responses:
@@ -283,7 +289,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/CannotModifySystemFood'
+          $ref: '#/components/responses/ForbiddenFoodAccess'
         '404':
           $ref: '#/components/responses/FoodNotFound'
 
@@ -307,7 +313,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/CannotModifySystemFood'
+          $ref: '#/components/responses/ForbiddenFoodAccess'
         '404':
           $ref: '#/components/responses/FoodNotFound'
 
@@ -352,7 +358,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/CannotModifySystemFood'
+          $ref: '#/components/responses/ForbiddenFoodAccess'
         '404':
           $ref: '#/components/responses/FoodNotFound'
         '413':
@@ -377,7 +383,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/CannotModifySystemFood'
+          $ref: '#/components/responses/ForbiddenFoodAccess'
         '404':
           $ref: '#/components/responses/FoodNotFound'
 
@@ -512,7 +518,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/CannotModifySystemIngredient'
+          $ref: '#/components/responses/ForbiddenIngredientAccess'
         '404':
           $ref: '#/components/responses/IngredientNotFound'
 
@@ -536,7 +542,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/CannotModifySystemIngredient'
+          $ref: '#/components/responses/ForbiddenIngredientAccess'
         '404':
           $ref: '#/components/responses/IngredientNotFound'
 
@@ -551,18 +557,21 @@ paths:
         Tra cứu thông tin dinh dưỡng thực phẩm đóng gói bằng mã vạch (EAN-13, UPC...).
         
         **Cơ chế hoạt động 3 tầng của Backend:**
-        1. **Tầng 1 (Local DB Hit):** Tra cứu ngay trong bảng `foods` nội bộ (Thời gian phản hồi $\le 10\text{ms}$).
+        1. **Tầng 1 (Local DB Hit):** Tra cứu ngay trong bảng `foods` nội bộ ($\le 10\text{ms}$). Nếu món dùng chung đã bị ẩn/xóa mềm thì trả ngay `404 BARCODE_NOT_FOUND` mà không gọi OFF.
         2. **Tầng 2 (Miss Cache Hit):** Nếu mã vạch đã từng được tra cứu trên Open Food Facts trong 7 ngày qua nhưng không tồn tại, trả ngay lỗi 404 để tránh gọi ra mạng bên ngoài.
-        3. **Tầng 3 (Read-Through OFF API v2):** Tự động gọi API Open Food Facts với timeout cứng 2.5s. Nếu tìm thấy, tự động lưu vào CSDL nội bộ với nguồn `OFF` và trả về kết quả cho ứng dụng.
+        3. **Tầng 3 (Read-Through OFF API v2):** Tự động gọi API Open Food Facts (connect timeout 2s, read timeout 2.5s). Nếu tìm thấy, tự động lưu vào CSDL nội bộ với nguồn `OFF` (`isVerified: false`) và trả về kết quả cho ứng dụng.
         
         **Gợi ý UX trên Frontend:** Khi nhận mã lỗi `BARCODE_NOT_FOUND`, ứng dụng hiển thị popup: *"Không tìm thấy thông tin sản phẩm. Bạn có muốn tự tạo món ăn mới với mã vạch này không?"*.
       parameters:
         - name: code
           in: path
           required: true
-          description: Chuỗi mã vạch (3 đến 64 ký tự chữ số hoặc dấu gạch nối)
+          description: Chuỗi mã vạch (3 đến 64 ký tự chữ cái ASCII, chữ số hoặc dấu gạch nối `^[0-9A-Za-z-]{3,64}$`)
           schema:
             type: string
+            minLength: 3
+            maxLength: 64
+            pattern: '^[0-9A-Za-z-]{3,64}$'
           example: "8936036010014"
       responses:
         '200':
@@ -597,7 +606,7 @@ paths:
                   vietfoodClassId: null
                   suitableMealTypes: ["BREAKFAST", "LUNCH", "DINNER", "SNACK"]
                   referencePriceVnd: null
-                  isVerified: true
+                  isVerified: false
                   ownerUserId: null
                   ingredients: []
                   allergens: []
@@ -632,6 +641,88 @@ paths:
                   code: "BARCODE_NOT_FOUND"
                   message: "Barcode not found in local database or Open Food Facts"
                   details: null
+        '503':
+          $ref: '#/components/responses/BarcodeLookupUnavailable'
+
+  # =========================================================================
+  # FOOD SUBMISSIONS ENDPOINTS
+  # =========================================================================
+  /api/food-submissions:
+    post:
+      tags: [food-submissions]
+      summary: Gửi đề xuất công khai món ăn tùy chỉnh lên thư viện chung
+      description: |
+        Gửi món ăn cá nhân (`USER_CUSTOM`) của chính người dùng hiện tại vào hàng đợi duyệt của Admin.
+        - Yêu cầu `consent: true`.
+        - Giới hạn tối đa **5 đề xuất / người dùng / 24 giờ** (`429 TOO_MANY_REQUESTS`).
+        - Mỗi món chỉ được có tối đa 1 đề xuất ở trạng thái `PENDING` tại một thời điểm (`409 SUBMISSION_ALREADY_PENDING`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFoodSubmissionRequest'
+            example:
+              foodId: "10000000-0000-0000-0000-00000000001a"
+              consent: true
+      responses:
+        '201':
+          description: Tạo đề xuất thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseFoodSubmission'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenFoodAccess'
+        '404':
+          $ref: '#/components/responses/FoodNotFound'
+        '409':
+          $ref: '#/components/responses/SubmissionAlreadyPending'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+    get:
+      tags: [food-submissions]
+      summary: Lấy danh sách đề xuất món ăn của người dùng hiện tại
+      description: Trả về danh sách đề xuất của người dùng hiện tại sắp xếp theo `createdAt` giảm dần.
+      responses:
+        '200':
+          description: Danh sách đề xuất món ăn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseListFoodSubmission'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/food-submissions/{id}:
+    delete:
+      tags: [food-submissions]
+      summary: Hủy đề xuất món ăn đang chờ duyệt (`PENDING`)
+      description: Chuyển trạng thái đề xuất của chính người dùng từ `PENDING` sang `CANCELLED`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: UUID của đề xuất món ăn
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Hủy đề xuất thành công
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenFoodAccess'
+        '404':
+          $ref: '#/components/responses/SubmissionNotFound'
+        '409':
+          $ref: '#/components/responses/SubmissionNotPending'
 
 # =========================================================================
 # COMPONENTS (SCHEMAS & RESPONSES)
@@ -678,7 +769,31 @@ components:
         - SNACK
       description: Bữa ăn phù hợp
 
+    FoodSubmissionStatus:
+      type: string
+      enum:
+        - PENDING
+        - APPROVED
+        - REJECTED
+        - CANCELLED
+      description: Trạng thái đề xuất món ăn công khai
+
     # REQUEST SCHEMAS
+    CreateFoodSubmissionRequest:
+      type: object
+      required:
+        - foodId
+        - consent
+      properties:
+        foodId:
+          type: string
+          format: uuid
+          description: UUID món ăn `USER_CUSTOM` thuộc quyền sở hữu của người dùng
+        consent:
+          type: boolean
+          const: true
+          description: Bắt buộc `true` để xác nhận đồng ý công khai thông tin món ăn
+
     CustomIngredientRequest:
       type: object
       required:
@@ -690,6 +805,7 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
           maxLength: 255
           description: Tên hiển thị của nguyên liệu
           example: "Sốt Mayonnaise ít béo"
@@ -702,27 +818,34 @@ components:
         proteinPer100g:
           type: number
           minimum: 0.0
-          description: Lượng Protein (g) trên 100g
+          maximum: 105.0
+          description: Lượng Protein (g) trên 100g (`protein + carbs + fat <= 105.0`)
           example: 1.5
         carbsPer100g:
           type: number
           minimum: 0.0
+          maximum: 105.0
           description: Lượng Carbs (g) trên 100g
           example: 8.0
         fatPer100g:
           type: number
           minimum: 0.0
+          maximum: 105.0
           description: Lượng Chất béo (g) trên 100g
           example: 24.0
         sugarPer100g:
           type: number
           minimum: 0.0
+          maximum: 105.0
+          nullable: true
           default: 0.0
           description: Lượng Đường (g) trên 100g
           example: 3.5
         fiberPer100g:
           type: number
           minimum: 0.0
+          maximum: 105.0
+          nullable: true
           default: 0.0
           description: Lượng Chất xơ (g) trên 100g
           example: 0.5
@@ -738,9 +861,15 @@ components:
         - proteinPer100g
         - carbsPer100g
         - fatPer100g
+      description: |
+        Ràng buộc nghiệp vụ (`400 VALIDATION_ERROR`):
+        - `proteinPer100g + carbsPer100g + fatPer100g <= 105.0`
+        - `sugarPer100g <= carbsPer100g`
+        - Giá trị quy đổi trên 1 khẩu phần không vượt quá `9999.9`
       properties:
         name:
           type: string
+          minLength: 1
           maxLength: 255
           description: Tên món ăn
           example: "Salad ức gà sốt mè rang"
@@ -748,56 +877,69 @@ components:
           $ref: '#/components/schemas/FoodCategory'
         defaultServingName:
           type: string
+          minLength: 1
           maxLength: 100
           description: 'Tên đơn vị khẩu phần thường dùng (VD: "1 đĩa", "1 tô", "1 phần")'
           example: "1 đĩa vừa"
         defaultServingGrams:
           type: number
           minimum: 1.0
+          maximum: 5000.0
           description: Trọng lượng của 1 khẩu phần (gam)
           example: 250.0
         caloriesPer100g:
           type: number
           minimum: 0.0
+          maximum: 950.0
           description: Calo trên 100g
           example: 110.0
         proteinPer100g:
           type: number
           minimum: 0.0
+          maximum: 105.0
           description: Protein trên 100g
           example: 14.0
         carbsPer100g:
           type: number
           minimum: 0.0
+          maximum: 105.0
           description: Carbs trên 100g
           example: 5.0
         fatPer100g:
           type: number
           minimum: 0.0
+          maximum: 105.0
           description: Fat trên 100g
           example: 4.0
         sugarPer100g:
           type: number
           minimum: 0.0
+          maximum: 105.0
+          nullable: true
           default: 0.0
-          description: Đường trên 100g
+          description: Đường trên 100g (`<= carbsPer100g`)
           example: 2.0
         fiberPer100g:
           type: number
           minimum: 0.0
+          maximum: 105.0
+          nullable: true
           default: 0.0
           description: Chất xơ trên 100g
           example: 1.8
         suitableMealTypes:
           type: array
+          nullable: true
+          default: ["BREAKFAST", "LUNCH", "DINNER"]
           items:
-            type: string
-          description: Các bữa ăn phù hợp
+            $ref: '#/components/schemas/MealType'
+          description: Các bữa ăn phù hợp (mặc định `["BREAKFAST", "LUNCH", "DINNER"]` nếu bỏ trống)
           example: ["LUNCH", "DINNER"]
         imageUrl:
           type: string
+          format: uri
           nullable: true
-          description: Đường dẫn hình ảnh nếu có
+          description: URL `http://` hoặc `https://` hợp lệ (khi PUT, `null` giữ nguyên ảnh MinIO cũ, chuỗi rỗng `""` xóa ảnh)
           example: null
 
     RecipeItemRequest:
@@ -814,6 +956,7 @@ components:
         quantityGrams:
           type: number
           minimum: 0.1
+          maximum: 10000.0
           description: Khối lượng gam của nguyên liệu này trong công thức
           example: 50.0
 
@@ -827,6 +970,7 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
           maxLength: 255
           description: Tên món ăn công thức
           example: "Bát Yến Mạch Trái Cây Sáng"
@@ -834,24 +978,30 @@ components:
           $ref: '#/components/schemas/FoodCategory'
         defaultServingName:
           type: string
+          minLength: 1
           maxLength: 100
           description: Tên khẩu phần
           example: "1 tô"
         items:
           type: array
           minItems: 1
+          maxItems: 100
           items:
             $ref: '#/components/schemas/RecipeItemRequest'
-          description: Danh sách các nguyên liệu thành phần
+          description: Danh sách các nguyên liệu thành phần (không được trùng `ingredientId`)
         suitableMealTypes:
           type: array
+          nullable: true
+          default: ["BREAKFAST", "LUNCH", "DINNER"]
           items:
-            type: string
-          description: Các bữa ăn phù hợp
+            $ref: '#/components/schemas/MealType'
+          description: Các bữa ăn phù hợp (mặc định `["BREAKFAST", "LUNCH", "DINNER"]` nếu bỏ trống)
           example: ["BREAKFAST"]
         imageUrl:
           type: string
+          format: uri
           nullable: true
+          description: URL `http://` hoặc `https://` hợp lệ
           example: null
 
     # RESPONSE SCHEMAS
@@ -1085,10 +1235,67 @@ components:
               example: 20
             totalElements:
               type: integer
+              format: int64
               example: 100
             totalPages:
               type: integer
               example: 5
+        error:
+          type: object
+          nullable: true
+          example: null
+
+    FoodSubmissionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        foodId:
+          type: string
+          format: uuid
+        foodName:
+          type: string
+        status:
+          $ref: '#/components/schemas/FoodSubmissionStatus'
+        publishedFoodId:
+          type: string
+          format: uuid
+          nullable: true
+        rejectReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    ApiResponseFoodSubmission:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: '#/components/schemas/FoodSubmissionResponse'
+        error:
+          type: object
+          nullable: true
+          example: null
+
+    ApiResponseListFoodSubmission:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/FoodSubmissionResponse'
         error:
           type: object
           nullable: true
@@ -1181,7 +1388,7 @@ components:
               details: null
 
     ForbiddenFoodAccess:
-      description: Không có quyền truy cập hoặc chỉnh sửa món ăn của người dùng khác (IDOR Prevention)
+      description: Không có quyền truy cập/chỉnh sửa món ăn (`FORBIDDEN_FOOD_ACCESS`, `CANNOT_MODIFY_SYSTEM_FOOD`) hoặc email chưa xác thực (`EMAIL_NOT_VERIFIED`)
       content:
         application/json:
           schema:
@@ -1195,7 +1402,7 @@ components:
               details: null
 
     ForbiddenIngredientAccess:
-      description: Không có quyền sử dụng nguyên liệu cá nhân của người dùng khác (IDOR Prevention)
+      description: Không có quyền sử dụng/chỉnh sửa nguyên liệu (`FORBIDDEN_INGREDIENT_ACCESS`, `CANNOT_MODIFY_SYSTEM_INGREDIENT`) hoặc email chưa xác thực (`EMAIL_NOT_VERIFIED`)
       content:
         application/json:
           schema:
@@ -1237,7 +1444,7 @@ components:
               details: null
 
     TooManyRequests:
-      description: Vượt quá giới hạn tạo nguyên liệu cá nhân trong ngày (Tối đa 30 nguyên liệu/ngày)
+      description: Vượt quá giới hạn tần suất (30 nguyên liệu/ngày hoặc 5 đề xuất món ăn/24 giờ) (`TOO_MANY_REQUESTS`)
       content:
         application/json:
           schema:
@@ -1251,7 +1458,7 @@ components:
               details: null
 
     InvalidImageFile:
-      description: File rỗng, lỗi đọc file hoặc không đúng định dạng JPEG/PNG
+      description: File rỗng, thiếu part `file`, lỗi đọc file (`INVALID_FILE`) hoặc không đúng định dạng JPEG/PNG (`UNSUPPORTED_IMAGE_TYPE`)
       content:
         application/json:
           schema:
@@ -1276,4 +1483,60 @@ components:
             error:
               code: "PAYLOAD_TOO_LARGE"
               message: "Payload is too large"
+              details: null
+
+    SubmissionNotFound:
+      description: Không tìm thấy đề xuất món ăn (`SUBMISSION_NOT_FOUND`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponseError'
+          example:
+            success: false
+            data: null
+            error:
+              code: "SUBMISSION_NOT_FOUND"
+              message: "Food submission not found"
+              details: null
+
+    SubmissionAlreadyPending:
+      description: Món ăn đã có một đề xuất đang chờ duyệt (`SUBMISSION_ALREADY_PENDING`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponseError'
+          example:
+            success: false
+            data: null
+            error:
+              code: "SUBMISSION_ALREADY_PENDING"
+              message: "A pending submission already exists for this food"
+              details: null
+
+    SubmissionNotPending:
+      description: Đề xuất món ăn không còn ở trạng thái `PENDING` (`SUBMISSION_NOT_PENDING`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponseError'
+          example:
+            success: false
+            data: null
+            error:
+              code: "SUBMISSION_NOT_PENDING"
+              message: "Food submission is no longer pending"
+              details: null
+
+    BarcodeLookupUnavailable:
+      description: Dịch vụ tra cứu Open Food Facts tạm thời không khả dụng (`BARCODE_LOOKUP_UNAVAILABLE`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponseError'
+          example:
+            success: false
+            data: null
+            error:
+              code: "BARCODE_LOOKUP_UNAVAILABLE"
+              message: "Barcode lookup service is temporarily unavailable"
               details: null

@@ -101,6 +101,7 @@ paths:
       tags: [Friends]
       responses:
         '204': { description: Cancelled pending request. }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -131,21 +132,24 @@ paths:
       tags: [Friends]
       responses:
         '204': { description: Unfriended; idempotent. }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/streak:
     get:
       tags: [Streak]
+      description: Returns current and longest streak. Daily goal policy requires `mealsLogged >= 1` (configurable).
       responses:
         '200': { $ref: '#/components/responses/Streak' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/badges:
     get:
       tags: [Badges]
+      description: Returns all active badges plus any deactivated badges already earned by the current user.
       responses:
         '200': { $ref: '#/components/responses/BadgeList' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -154,6 +158,7 @@ paths:
   /api/leaderboard/friends:
     get:
       tags: [Leaderboard]
+      description: Returns up to 50 friends leaderboard entries (`STEPS` is disabled by default -> `400 INVALID_PARAMETER`).
       parameters:
         - name: metric
           in: query
@@ -163,6 +168,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/admin/badges:
     get:
@@ -172,7 +178,7 @@ paths:
         - { name: active, in: query, schema: { type: boolean } }
         - { name: ruleType, in: query, schema: { $ref: '#/components/schemas/BadgeRuleType' } }
         - { name: includeStats, in: query, schema: { type: boolean, default: false } }
-        - { name: sort, in: query, schema: { type: string, default: 'sortOrder,asc' } }
+        - { name: sort, in: query, description: 'Allowed sort fields: sortOrder, name, points.', schema: { type: string, default: 'sortOrder,asc' } }
         - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
         - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
       responses:
@@ -193,6 +199,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/admin/badges/{id}:
     parameters:
@@ -201,6 +208,7 @@ paths:
       tags: [Admin badges]
       responses:
         '200': { $ref: '#/components/responses/AdminBadge' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -218,6 +226,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/admin/badges/{id}/activate:
     parameters:
@@ -236,6 +245,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/admin/badges/{id}/deactivate:
     parameters:
@@ -254,6 +264,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/admin/badges/{id}/stats:
     parameters:
@@ -305,6 +316,7 @@ paths:
       tags: [Admin gamification adjustments]
       responses:
         '200': { $ref: '#/components/responses/AdminUserGameState' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -357,6 +369,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/admin/users/{userId}/game/streak-adjustments/preview:
     parameters:
@@ -374,6 +387,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/admin/users/{userId}/game/streak-adjustments:
     parameters:
@@ -393,6 +407,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
 components:
   securitySchemes:
@@ -428,7 +443,7 @@ components:
       description: Current and longest streak.
       content: { application/json: { schema: { $ref: '#/components/schemas/StreakEnvelope' } } }
     BadgeList:
-      description: Active badges and earned state.
+      description: Active badges plus any deactivated badges already earned by the current user.
       content: { application/json: { schema: { $ref: '#/components/schemas/BadgeListEnvelope' } } }
     Leaderboard:
       description: Friends leaderboard with privacy-filtered metrics.
@@ -441,42 +456,42 @@ components:
       content: { application/json: { schema: { $ref: '#/components/schemas/AdminBadgePageEnvelope' } } }
     AdminGameOverview:
       description: Gamification overview statistics.
-      content: { application/json: { schema: { $ref: '#/components/schemas/GenericObjectEnvelope' } } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/AdminGameOverviewEnvelope' } } }
     AdminBadgeStats:
       description: Badge statistics.
-      content: { application/json: { schema: { $ref: '#/components/schemas/GenericObjectEnvelope' } } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/AdminBadgeStatsEnvelope' } } }
     AdminBadgeRecipientPage:
       description: Badge recipient page.
-      content: { application/json: { schema: { $ref: '#/components/schemas/GenericPageEnvelope' } } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/AdminBadgeRecipientPageEnvelope' } } }
     AdminUserGameState:
       description: User gamification state for admin.
-      content: { application/json: { schema: { $ref: '#/components/schemas/GenericObjectEnvelope' } } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/AdminUserGameStateEnvelope' } } }
     AdminPointTransactionPage:
       description: Point transaction page.
-      content: { application/json: { schema: { $ref: '#/components/schemas/GenericPageEnvelope' } } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/AdminPointTransactionPageEnvelope' } } }
     AdminAdjustmentPage:
       description: Adjustment history page.
-      content: { application/json: { schema: { $ref: '#/components/schemas/GenericPageEnvelope' } } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/AdminAdjustmentPageEnvelope' } } }
     AdminPointsAdjustment:
       description: Points adjustment result.
-      content: { application/json: { schema: { $ref: '#/components/schemas/GenericObjectEnvelope' } } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/AdminPointsAdjustmentEnvelope' } } }
     AdminStreakAdjustment:
       description: Streak adjustment or preview result.
-      content: { application/json: { schema: { $ref: '#/components/schemas/GenericObjectEnvelope' } } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/AdminStreakAdjustmentEnvelope' } } }
     BadRequest:
-      description: Invalid request.
+      description: Invalid request (`VALIDATION_ERROR`, `INVALID_PARAMETER`, `INVALID_TIME_RANGE`, `CANNOT_FRIEND_SELF`).
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     Unauthorized:
       description: Missing or invalid bearer token.
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     Forbidden:
-      description: Email unverified or insufficient admin role.
+      description: Email unverified (`EMAIL_NOT_VERIFIED`), insufficient admin role (`FORBIDDEN`), or adjustment forbidden (`GAME_ADJUSTMENTS_DISABLED`, `SELF_ADJUSTMENT_NOT_ALLOWED`).
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     NotFound:
       description: Resource is absent or belongs to another user.
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     Conflict:
-      description: State or limit conflict, including FRIEND_LIMIT_REACHED.
+      description: State, version, or limit conflict (`ALREADY_FRIENDS`, `FRIEND_REQUEST_PENDING`, `FRIEND_REQUEST_COOLDOWN`, `FRIEND_LIMIT_REACHED`, `VERSION_CONFLICT`, `BADGE_LOCKED`, `BADGE_RULE_NOT_SUPPORTED`, `IDEMPOTENCY_KEY_REUSED`, `POINTS_WOULD_GO_NEGATIVE`).
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     TooManyRequests:
       description: Rate limit exceeded. Redis failure is fail-open.
@@ -521,11 +536,11 @@ components:
       type: object
       required: [friendCode, discoverable, shareStreak, sharePoints, shareSteps]
       properties:
-        friendCode: { type: string, minLength: 8, maxLength: 8 }
-        discoverable: { type: boolean }
-        shareStreak: { type: boolean }
-        sharePoints: { type: boolean }
-        shareSteps: { type: boolean }
+        friendCode: { type: string, minLength: 8, maxLength: 8, pattern: '^[2-9A-HJKMNP-Z]{8}$' }
+        discoverable: { type: boolean, default: true }
+        shareStreak: { type: boolean, default: true }
+        sharePoints: { type: boolean, default: true }
+        shareSteps: { type: boolean, default: true }
     UserSummary:
       type: object
       required: [id, displayName, relationship]
@@ -571,13 +586,13 @@ components:
         atRisk: { type: boolean }
     Badge:
       type: object
-      required: [id, code, name, description, points, earned]
+      required: [id, name, description, ruleType, points, earned]
       properties:
         id: { type: string, format: uuid }
-        code: { type: string }
         name: { type: string }
         description: { type: string }
-        iconKey: { type: [string, 'null'] }
+        ruleType: { $ref: '#/components/schemas/BadgeRuleType' }
+        threshold: { type: [integer, 'null'] }
         points: { type: integer }
         earned: { type: boolean }
         earnedAt: { type: [string, 'null'], format: date-time }
@@ -596,25 +611,37 @@ components:
       properties:
         metric: { type: string, enum: [STREAK, POINTS, STEPS] }
         period:
-          type: object
-          required: [from, to]
-          properties:
-            from: { type: string, format: date-time }
-            to: { type: string, format: date-time }
+          description: Non-null only for `STEPS` (weekly Mon 00:00 to next Mon 00:00 `Asia/Ho_Chi_Minh`); `null` for `POINTS` and `STREAK`.
+          oneOf:
+            - type: object
+              required: [from, to]
+              properties:
+                from: { type: string, format: date-time }
+                to: { type: string, format: date-time }
+            - type: 'null'
         me: { $ref: '#/components/schemas/LeaderboardEntry' }
-        entries: { type: array, items: { $ref: '#/components/schemas/LeaderboardEntry' } }
+        entries: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/LeaderboardEntry' } }
     BadgeRuleType:
       type: string
-      enum: [STREAK_DAYS, FIRST_LOG, FRIENDS_COUNT, WEIGHT_GOAL_REACHED]
+      enum:
+        - FIRST_LOG
+        - STREAK_DAYS
+        - FRIENDS_COUNT
+        - MEALS_LOGGED
+        - WATER_GOAL_DAYS
+        - CALORIE_GOAL_DAYS
+        - WORKOUTS_LOGGED
+        - ACTIVE_MINUTES_TOTAL
+        - WEIGHT_LOGS_COUNT
+        - TOTAL_POINTS
+        - MEAL_PLANS_CREATED
     AdminBadge:
       type: object
-      required: [id, code, name, description, ruleType, points, active, sortOrder, ruleSupported, locked, version]
+      required: [id, name, description, ruleType, points, active, sortOrder, ruleSupported, locked, version, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
-        code: { type: string, maxLength: 50 }
-        name: { type: string, maxLength: 100 }
-        description: { type: string, maxLength: 500 }
-        iconKey: { type: [string, 'null'], maxLength: 200 }
+        name: { type: string, minLength: 2, maxLength: 100 }
+        description: { type: string, minLength: 1, maxLength: 500 }
         ruleType: { $ref: '#/components/schemas/BadgeRuleType' }
         threshold: { type: [integer, 'null'] }
         points: { type: integer, minimum: 0 }
@@ -628,31 +655,28 @@ components:
         updatedAt: { type: string, format: date-time }
     CreateBadgeRequest:
       type: object
-      required: [code, name, description, ruleType, points, active]
+      required: [name, description, ruleType, threshold, points, active]
       properties:
-        code: { type: string, maxLength: 50 }
-        name: { type: string, maxLength: 100 }
-        description: { type: string, maxLength: 500 }
-        iconKey: { type: [string, 'null'], maxLength: 200 }
+        name: { type: string, minLength: 2, maxLength: 100 }
+        description: { type: string, minLength: 1, maxLength: 500 }
         ruleType: { $ref: '#/components/schemas/BadgeRuleType' }
-        threshold: { type: [integer, 'null'] }
+        threshold: { type: integer, minimum: 1, maximum: 10000, description: 'Must be 1 when ruleType is FIRST_LOG; 1..10000 otherwise.' }
         points: { type: integer, minimum: 0, maximum: 10000 }
         active: { type: boolean }
         sortOrder: { type: [integer, 'null'], minimum: 0, maximum: 9999 }
     UpdateBadgeRequest:
       type: object
-      required: [version, name, description, ruleType, points, active, sortOrder]
+      required: [version, name, description, ruleType, threshold, points, active, sortOrder]
       properties:
         version: { type: integer }
-        name: { type: string, maxLength: 100 }
-        description: { type: string, maxLength: 500 }
-        iconKey: { type: [string, 'null'], maxLength: 200 }
+        name: { type: string, minLength: 2, maxLength: 100 }
+        description: { type: string, minLength: 1, maxLength: 500 }
         ruleType: { $ref: '#/components/schemas/BadgeRuleType' }
-        threshold: { type: [integer, 'null'] }
+        threshold: { type: integer, minimum: 1, maximum: 10000, description: 'Must be 1 when ruleType is FIRST_LOG; 1..10000 otherwise.' }
         points: { type: integer, minimum: 0, maximum: 10000 }
         active: { type: boolean }
         sortOrder: { type: integer, minimum: 0, maximum: 9999 }
-        reason: { type: [string, 'null'], maxLength: 500 }
+        reason: { type: [string, 'null'], maxLength: 500, description: 'Required (5..500 chars, >1 distinct char) when ruleType, threshold, points, or active changes.' }
     AdminVersionedReasonRequest:
       type: object
       required: [version]
@@ -664,7 +688,7 @@ components:
       required: [clientRequestId, delta, reason]
       properties:
         clientRequestId: { type: string, format: uuid }
-        delta: { type: integer }
+        delta: { type: integer, description: 'Non-zero; |delta| <= maxPointsAdjustment (default 1000).' }
         reason: { type: string, minLength: 5, maxLength: 500 }
     PreviewStreakRequest:
       type: object
@@ -673,7 +697,7 @@ components:
         op: { type: string, enum: [GRANT_DAYS, REVOKE_DAYS, CLEAR_OVERRIDES] }
         from: { type: string, format: date }
         to: { type: string, format: date }
-        resetLongest: { type: boolean, default: false }
+        resetLongest: { type: [boolean, 'null'], default: false }
     AdjustStreakRequest:
       type: object
       required: [clientRequestId, op, from, to, reason]
@@ -682,26 +706,214 @@ components:
         op: { type: string, enum: [GRANT_DAYS, REVOKE_DAYS, CLEAR_OVERRIDES] }
         from: { type: string, format: date }
         to: { type: string, format: date }
-        resetLongest: { type: boolean, default: false }
+        resetLongest: { type: [boolean, 'null'], default: false }
         reason: { type: string, minLength: 5, maxLength: 500 }
-    PageEnvelopeData:
+    AdminBadgePageData:
       type: object
+      required: [items, page, size, totalElements, totalPages]
       properties:
-        items: { type: array, items: {} }
+        items: { type: array, items: { $ref: '#/components/schemas/AdminBadge' } }
         page: { type: integer }
         size: { type: integer }
         totalElements: { type: integer, format: int64 }
         totalPages: { type: integer }
-    GenericObjectEnvelope:
-      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { type: object } } }]
-    GenericPageEnvelope:
-      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/PageEnvelopeData' } } }]
+    AdminGameDailyCount:
+      type: object
+      required: [date, count]
+      properties:
+        date: { type: string, format: date }
+        count: { type: integer, format: int64 }
+    AdminGameOverviewResponse:
+      type: object
+      required: [asOf, badges, topBadges, badgeAwardsByDay]
+      properties:
+        asOf: { type: string, format: date-time }
+        badges:
+          type: object
+          required: [total, active, awardedTotal, awardedInPeriod]
+          properties:
+            total: { type: integer, format: int64 }
+            active: { type: integer, format: int64 }
+            awardedTotal: { type: integer, format: int64 }
+            awardedInPeriod: { type: integer, format: int64 }
+        topBadges:
+          type: array
+          items:
+            type: object
+            required: [id, name, earnedCount]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              earnedCount: { type: integer, format: int64 }
+        badgeAwardsByDay:
+          type: array
+          items: { $ref: '#/components/schemas/AdminGameDailyCount' }
+    AdminBadgeStatsResponse:
+      type: object
+      required: [badgeId, asOf, earnedCount, earnedInPeriod, activeUsers, holderRate, firstEarnedAt, lastEarnedAt, pointsAwarded, earnedByDay]
+      properties:
+        badgeId: { type: string, format: uuid }
+        asOf: { type: string, format: date-time }
+        earnedCount: { type: integer, format: int64 }
+        earnedInPeriod: { type: integer, format: int64 }
+        activeUsers: { type: integer, format: int64 }
+        holderRate: { type: number, format: double }
+        firstEarnedAt: { type: [string, 'null'], format: date-time }
+        lastEarnedAt: { type: [string, 'null'], format: date-time }
+        pointsAwarded: { type: integer, format: int64 }
+        earnedByDay:
+          type: array
+          items: { $ref: '#/components/schemas/AdminGameDailyCount' }
+    AdminBadgeRecipientItem:
+      type: object
+      required: [userId, displayName, email, earnedAt]
+      properties:
+        userId: { type: string, format: uuid }
+        displayName: { type: string }
+        email: { type: string, format: email }
+        earnedAt: { type: string, format: date-time }
+    AdminBadgeRecipientPageData:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminBadgeRecipientItem' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    AdminPointTransactionItem:
+      type: object
+      required: [id, points, sourceType, sourceId, occurredAt]
+      properties:
+        id: { type: string, format: uuid }
+        points: { type: integer }
+        sourceType: { type: string, enum: [BADGE, ADMIN_ADJUSTMENT] }
+        sourceId: { type: [string, 'null'], format: uuid }
+        occurredAt: { type: string, format: date-time }
+    AdminPointTransactionPageData:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminPointTransactionItem' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    AdminAdjustmentHistoryItem:
+      type: object
+      required: [id, userId, actorId, kind, pointsDelta, dateFrom, dateTo, resetLongest, reason, clientRequestId, beforeState, afterState, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        actorId: { type: string, format: uuid }
+        kind: { type: string, enum: [POINTS, STREAK_GRANT, STREAK_REVOKE, STREAK_CLEAR] }
+        pointsDelta: { type: [integer, 'null'] }
+        dateFrom: { type: [string, 'null'], format: date }
+        dateTo: { type: [string, 'null'], format: date }
+        resetLongest: { type: boolean }
+        reason: { type: string }
+        clientRequestId: { type: string, format: uuid }
+        beforeState: { type: object, additionalProperties: true }
+        afterState: { type: object, additionalProperties: true }
+        createdAt: { type: string, format: date-time }
+    AdminAdjustmentPageData:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminAdjustmentHistoryItem' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    AdminUserGameStateResponse:
+      type: object
+      required: [userId, points, streak, badgesEarned, recentAdjustments]
+      properties:
+        userId: { type: string, format: uuid }
+        points:
+          type: object
+          required: [allTime]
+          properties:
+            allTime: { type: integer, format: int64 }
+        streak:
+          type: object
+          required: [current, longest, lastCompletedDate, todayCompleted, atRisk, overrides]
+          properties:
+            current: { type: integer }
+            longest: { type: integer }
+            lastCompletedDate: { type: [string, 'null'], format: date }
+            todayCompleted: { type: boolean }
+            atRisk: { type: boolean }
+            overrides:
+              type: array
+              items:
+                type: object
+                required: [date, kind]
+                properties:
+                  date: { type: string, format: date }
+                  kind: { type: string, enum: [GRANT, REVOKE] }
+        badgesEarned: { type: integer, format: int64 }
+        recentAdjustments:
+          type: array
+          items: { $ref: '#/components/schemas/AdminAdjustmentHistoryItem' }
+    AdminPointsAdjustmentResponse:
+      type: object
+      required: [adjustmentId, kind, delta, before, after, replayed, createdAt]
+      properties:
+        adjustmentId: { type: string, format: uuid }
+        kind: { type: string, enum: [POINTS, STREAK_GRANT, STREAK_REVOKE, STREAK_CLEAR] }
+        delta: { type: integer }
+        before:
+          type: object
+          required: [allTime]
+          properties:
+            allTime: { type: integer, format: int64 }
+        after:
+          type: object
+          required: [allTime]
+          properties:
+            allTime: { type: integer, format: int64 }
+        replayed: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    StreakSnapshot:
+      type: object
+      required: [current, longest, lastCompletedDate]
+      properties:
+        current: { type: integer }
+        longest: { type: integer }
+        lastCompletedDate: { type: [string, 'null'], format: date }
+    BadgeRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    AdminStreakAdjustmentResponse:
+      type: object
+      required: [adjustmentId, changed, before, after, badgesGranted, badgesWouldBeGranted, replayed, createdAt]
+      properties:
+        adjustmentId: { type: [string, 'null'], format: uuid }
+        changed: { type: boolean }
+        before: { $ref: '#/components/schemas/StreakSnapshot' }
+        after: { $ref: '#/components/schemas/StreakSnapshot' }
+        badgesGranted:
+          oneOf:
+            - type: array
+              items: { $ref: '#/components/schemas/BadgeRef' }
+            - type: 'null'
+        badgesWouldBeGranted:
+          oneOf:
+            - type: array
+              items: { $ref: '#/components/schemas/BadgeRef' }
+            - type: 'null'
+        replayed: { type: boolean }
+        createdAt: { type: [string, 'null'], format: date-time }
     SendFriendRequest:
       oneOf:
         - type: object
           required: [friendCode]
           properties:
-            friendCode: { type: string, pattern: '^[2-9A-HJKMNP-Z2-9a-hjkmnp-z]{8}$' }
+            friendCode: { type: string, pattern: '^[2-9A-HJKMNP-Za-hjkmnp-z]{8}$' }
           additionalProperties: false
         - type: object
           required: [userId]
@@ -732,11 +944,28 @@ components:
     AdminBadgeEnvelope:
       allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminBadge' } } }]
     AdminBadgePageEnvelope:
-      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/PageEnvelopeData' } } }]
+      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminBadgePageData' } } }]
+    AdminGameOverviewEnvelope:
+      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminGameOverviewResponse' } } }]
+    AdminBadgeStatsEnvelope:
+      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminBadgeStatsResponse' } } }]
+    AdminBadgeRecipientPageEnvelope:
+      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminBadgeRecipientPageData' } } }]
+    AdminUserGameStateEnvelope:
+      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminUserGameStateResponse' } } }]
+    AdminPointTransactionPageEnvelope:
+      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminPointTransactionPageData' } } }]
+    AdminAdjustmentPageEnvelope:
+      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminAdjustmentPageData' } } }]
+    AdminPointsAdjustmentEnvelope:
+      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminPointsAdjustmentResponse' } } }]
+    AdminStreakAdjustmentEnvelope:
+      allOf: [{ $ref: '#/components/schemas/ApiResponse' }, { type: object, properties: { data: { $ref: '#/components/schemas/AdminStreakAdjustmentResponse' } } }]
 x-websocket:
   endpoint: /ws
   protocol: STOMP 1.2 over WebSocket
   authentication:
+    frames: [CONNECT, STOMP]
     connectHeader:
       Authorization: Bearer <JWT>
     requirements: [email_verified=true, active user, UUID JWT subject]
@@ -744,6 +973,8 @@ x-websocket:
     handshakesPerMinutePerIp: 10
     rejectedStatus: 429
     retryAfterHeader: true
+    maxSessionsPerUser: 3
+    heartbeatMs: [10000, 10000]
   client:
     subscribeOnly: true
     sendFrames: rejected
@@ -820,9 +1051,9 @@ x-websocket:
               required: [id]
               properties:
                 id: { type: string, format: uuid }
-                code: { type: string }
                 name: { type: string }
-                iconKey: { type: [string, 'null'] }
+                ruleType: { $ref: '#/components/schemas/BadgeRuleType' }
+                threshold: { type: integer }
             points: { type: integer }
         FRIEND_OVERTAKE:
           type: object

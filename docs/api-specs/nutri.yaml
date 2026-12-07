@@ -9,7 +9,7 @@ info:
     1. **Nhật ký Bữa ăn (`user_food_logs`):** Hỗ trợ idempotency qua `clientUuid` (`201 Created` / `200 OK` / `409 RECORD_DELETED`), khóa Nutrition Snapshot tại thời điểm ghi, cảnh báo dị ứng chuẩn hóa, sao chép bữa (`copy`), món gần đây (`recent`) và phản hồi gắn nhãn AI (`feedback`).
     2. **Nhật ký Nước uống (`water_logs`):** Ghi nhận lượng nước `1..5000 ml`, hỗ trợ idempotency và tổng hợp ngày theo múi giờ người dùng.
     3. **Tổng hợp Ngày (`daily_summaries`):** Tính tổng calo/macro nạp vào, nước uống, đồng bộ vận động từ `ACT` (`steps`, `caloriesBurned`, `weightKg`), đánh giá mục tiêu theo `DailyGoalPolicy`, cảnh báo vượt đường/đạm.
-    4. **Nhận diện Ảnh AI (`POST /api/food-logs/recognize`):** Upload ảnh `JPEG`/`PNG` (`<= 2 MB`), áp dụng rate limit theo user, lưu tạm MinIO `temp/`, gọi Modal AI Food Scanner (`file`), chuẩn hóa nhãn về chữ thường không dấu để khớp `foods.name_unaccented` và cảnh báo dị ứng.
+    4. **Nhận diện Ảnh AI (`POST /api/food-logs/recognize`):** Upload ảnh `JPEG`/`PNG` (`<= 2 MB`), áp dụng rate limit theo user, lưu tạm MinIO `temp/`, gọi Modal AI Food Scanner (`file`), lọc lớp loại trừ và kết quả dưới ngưỡng tin cậy (`0.45`), đối chiếu 3 tầng (`ai_food_classes` -> `foods.name_unaccented` -> trigram `>= 0.45`) và cảnh báo dị ứng.
 
     Mọi endpoint đều yêu cầu xác thực JWT Bearer Token hợp lệ (`email_verified = true`).
 servers:
@@ -54,12 +54,24 @@ paths:
       responses:
         '201':
           description: Tạo log bữa ăn mới thành công
+          headers:
+            Location:
+              description: URI của bản ghi log vừa tạo (`/api/food-logs/{id}`)
+              schema:
+                type: string
+                format: uri-reference
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseFoodLog'
         '200':
           description: Phản hồi idempotent cho clientUuid đang hoạt động
+          headers:
+            Location:
+              description: URI của bản ghi log hiện có (`/api/food-logs/{id}`)
+              schema:
+                type: string
+                format: uri-reference
           content:
             application/json:
               schema:
@@ -93,6 +105,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseDailyFoodLogs'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -116,7 +130,7 @@ paths:
     put:
       tags: [Food logs]
       summary: Cập nhật buổi ăn hoặc khẩu phần của bản ghi log
-      description: Tính lại Nutrition Snapshot theo món trong DB, hỗ trợ kiểm tra xung đột `clientUpdatedAt` (LWW) và kích hoạt tính lại `daily_summaries`.
+      description: Tính lại Nutrition Snapshot theo món trong DB, hỗ trợ kiểm tra xung đột `clientUpdatedAt` (LWW — nếu `clientUpdatedAt < updatedAt` thì giữ nguyên bản ghi trên server và trả về `200 OK` thay vì `409`) và kích hoạt tính lại `daily_summaries`.
       parameters:
         - $ref: '#/components/parameters/LogId'
       requestBody:
@@ -163,7 +177,7 @@ paths:
       summary: Sao chép bữa ăn từ ngày nguồn sang ngày đích
       description: |
         Sao chép toàn bộ bữa hoặc lọc theo `mealType` từ `sourceDate` sang `targetDate` (`targetDate <= today.plusDays(1)`).
-        Bỏ qua món đã bị xóa mềm (`deleted_at IS NOT NULL`) và trả danh sách chi tiết trong `skippedFoods`.
+        Bỏ qua món đã bị xóa mềm (`FOOD_ITEM_DELETED`) hoặc món cá nhân thuộc người dùng khác (`FORBIDDEN_FOOD_ACCESS`) và trả danh sách chi tiết trong `skippedFoods`.
       requestBody:
         required: true
         content:
@@ -193,7 +207,7 @@ paths:
       parameters:
         - name: limit
           in: query
-          description: Số món tối đa cần trả về (`1..50`, mặc định `10`)
+          description: Số món tối đa cần trả về (`1..50`, mặc định `10`; giá trị ngoài khoảng được ép về `[1, 50]`)
           required: false
           schema:
             type: integer
@@ -207,6 +221,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseRecentFoods'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -216,19 +232,25 @@ paths:
       summary: Nhận diện món ăn Việt Nam qua ảnh bữa ăn
       description: |
         Nhận ảnh `JPEG`/`PNG` (`<= 2 MB`), kiểm tra magic bytes, áp dụng rate limit qua `NutriRateLimiter`, lưu tạm vào MinIO `temp/{userId}/...`,
-        gọi Modal AI Food Scanner (multipart field `file`), lọc bỏ `con nguoi` và kết quả dưới ngưỡng tin cậy, chuẩn hóa nhãn không dấu để đối chiếu hàng loạt với `foods.name_unaccented` và cảnh báo dị ứng.
+        gọi Modal AI Food Scanner (multipart field `file`), lọc bỏ lớp loại trừ (`classId = 27`) và kết quả dưới ngưỡng tin cậy (`0.45`), đối chiếu 3 tầng (`ai_food_classes` -> `foods.name_unaccented` khớp chính xác -> trigram similarity `>= 0.45`) và cảnh báo dị ứng.
       requestBody:
         required: true
         content:
           multipart/form-data:
             schema:
               type: object
-              required: [image]
               properties:
                 image:
                   type: string
                   format: binary
-                  description: Ảnh món ăn JPEG hoặc PNG tối đa 2MB
+                  description: Ảnh món ăn JPEG hoặc PNG tối đa 2MB (ưu tiên nếu gửi cả `image` và `file`)
+                file:
+                  type: string
+                  format: binary
+                  description: Tên field thay thế cho `image` nếu client không gửi `image`
+              anyOf:
+                - required: [image]
+                - required: [file]
       responses:
         '200':
           description: Danh sách món ăn nhận diện được cùng `tempImageKey` để đính kèm khi log
@@ -255,8 +277,8 @@ paths:
       summary: Phân tích văn bản giọng nói tiếng Việt thành danh sách món ăn và khẩu phần
       description: |
         Nhận chuỗi transcript tiếng Việt (tối đa 500 ký tự), áp dụng rate limit qua `NutriRateLimiter`,
-        bóc tách nhiều món ăn cùng định lượng/bữa ăn (ưu tiên LLM JSON extractor với fallback rule-based tiếng Việt),
-        đối chiếu từ điển món ăn (`SYSTEM` + `USER_CUSTOM` của người dùng) và kiểm tra cảnh báo dị ứng.
+        bóc tách tối đa 8 món ăn cùng định lượng/bữa ăn (ưu tiên LLM JSON extractor với fallback rule-based tiếng Việt),
+        đối chiếu từ điển món ăn (`SYSTEM`, `OFF` và `USER_CUSTOM` của người dùng, tối đa 5 ứng viên/món) và kiểm tra cảnh báo dị ứng.
       requestBody:
         required: true
         content:
@@ -328,12 +350,24 @@ paths:
       responses:
         '201':
           description: Tạo log uống nước mới thành công
+          headers:
+            Location:
+              description: URI của bản ghi log nước vừa tạo (`/api/water-logs/{id}`)
+              schema:
+                type: string
+                format: uri-reference
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseWaterLog'
         '200':
           description: Phản hồi idempotent cho clientUuid đang hoạt động
+          headers:
+            Location:
+              description: URI của bản ghi log nước hiện có (`/api/water-logs/{id}`)
+              schema:
+                type: string
+                format: uri-reference
           content:
             application/json:
               schema:
@@ -362,6 +396,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseDailyWaterLogs'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -438,7 +474,7 @@ paths:
           example: "2026-11-25"
       responses:
         '200':
-          description: Danh sách tổng hợp sắp xếp tăng dần theo ngày
+          description: Danh sách tổng hợp đã lưu sắp xếp tăng dần theo ngày (không tự điền ngày trống)
           content:
             application/json:
               schema:
@@ -466,6 +502,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseDailySummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -488,7 +526,7 @@ components:
 
   responses:
     BadRequest:
-      description: Dữ liệu đầu vào không hợp lệ (`VALIDATION_ERROR`, `INVALID_SERVING_AMOUNT`, `INVALID_WATER_AMOUNT`, `FUTURE_DATE_NOT_ALLOWED`, `FOOD_ITEM_DELETED`, `UNSUPPORTED_IMAGE_TYPE`, `NON_FOOD_DETECTED`, `INVALID_TIME_RANGE`)
+      description: Dữ liệu đầu vào không hợp lệ (`VALIDATION_ERROR`, `INVALID_SERVING_AMOUNT`, `INVALID_WATER_AMOUNT`, `FUTURE_DATE_NOT_ALLOWED`, `FOOD_ITEM_DELETED`, `INVALID_FILE`, `UNSUPPORTED_IMAGE_TYPE`, `NON_FOOD_DETECTED`, `INVALID_TIME_RANGE`, `MISSING_PARAMETER`, `INVALID_PARAMETER`)
       content:
         application/json:
           schema:
@@ -537,6 +575,12 @@ components:
             $ref: '#/components/schemas/ApiResponseError'
     TooManyRequests:
       description: Vượt giới hạn tần suất gọi API (`TOO_MANY_REQUESTS`)
+      headers:
+        Retry-After:
+          description: Số giây khuyến nghị chờ trước khi thử lại
+          schema:
+            type: integer
+            minimum: 1
       content:
         application/json:
           schema:
@@ -574,21 +618,26 @@ components:
       properties:
         foodId: { type: string, format: uuid }
         mealType: { $ref: '#/components/schemas/MealType' }
-        servingGrams: { type: number, minimum: 0.1 }
-        servingQuantity: { type: number, minimum: 0.01, default: 1.0 }
-        source: { $ref: '#/components/schemas/LogSource' }
-        loggedDate: { type: string, format: date }
-        loggedAt: { type: string, format: date-time }
+        servingGrams: { type: number, minimum: 0.1, nullable: true, description: Mặc định lấy `defaultServingGrams` của món ăn }
+        servingQuantity: { type: number, minimum: 0.01, default: 1.0, nullable: true }
+        source: { $ref: '#/components/schemas/LogSource', default: SEARCH, nullable: true }
+        loggedDate: { type: string, format: date, nullable: true, description: Mặc định suy ra từ `loggedAt` theo múi giờ người dùng }
+        loggedAt: { type: string, format: date-time, nullable: true, description: Mặc định là thời điểm hiện tại }
         clientUuid: { type: string, format: uuid }
         tempImageKey: { type: string, nullable: true }
-        aiPredictedClassId: { type: integer, minimum: 0, maximum: 67, nullable: true }
+        aiPredictedClassId:
+          type: integer
+          minimum: 0
+          maximum: 67
+          nullable: true
+          description: Mã lớp VietFood68 (`0..67`, ngoại trừ `27` bị từ chối với `VALIDATION_ERROR`)
 
     UpdateFoodLogRequest:
       type: object
       required: [mealType, servingQuantity]
       properties:
         mealType: { $ref: '#/components/schemas/MealType' }
-        servingGrams: { type: number, minimum: 0.1 }
+        servingGrams: { type: number, minimum: 0.1, nullable: true, description: Mặc định lấy `defaultServingGrams` của món ăn (hoặc giữ nguyên nếu món đã bị xóa cứng) }
         servingQuantity: { type: number, minimum: 0.01 }
         clientUpdatedAt: { type: string, format: date-time, nullable: true }
 
@@ -598,7 +647,7 @@ components:
       properties:
         sourceDate: { type: string, format: date }
         targetDate: { type: string, format: date }
-        mealType: { $ref: '#/components/schemas/MealType' }
+        mealType: { $ref: '#/components/schemas/MealType', nullable: true, description: Nếu bỏ trống sẽ sao chép tất cả các buổi }
 
     FoodFeedbackRequest:
       type: object
@@ -619,8 +668,8 @@ components:
     AllergicIngredientWarning:
       type: object
       properties:
-        ingredientId: { type: string, format: uuid }
-        code: { type: string }
+        id: { type: string, format: uuid }
+        code: { type: string, nullable: true }
         name: { type: string }
 
     FoodLogResponse:
@@ -796,7 +845,13 @@ components:
       properties:
         code: { type: string }
         message: { type: string }
-        details: { type: object, nullable: true }
+        details:
+          nullable: true
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: integer
+            - type: 'null'
 
     ApiResponseError:
       type: object

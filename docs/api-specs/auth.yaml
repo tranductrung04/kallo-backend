@@ -31,12 +31,14 @@ paths:
         email. Sau khi giao dịch commit, hệ thống gửi OTP xác minh qua email (lỗi gửi chỉ ghi log,
         không làm đăng ký thất bại). Tài khoản mới có `emailVerified = false`.
       security: []
+      parameters:
+        - $ref: '#/components/parameters/DeviceInfoHeader'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/RegisterRequest'
             example:
               email: an.nguyen@example.com
               password: Matkhau123
@@ -47,7 +49,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseAuth'
               example:
                 success: true
                 data:
@@ -59,12 +61,10 @@ paths:
                     id: 7b9d6a52-2f6e-4d0e-9a53-0e1c3b1a8f10
                     email: an.nguyen@example.com
                     displayName: Nguyễn Văn An
-                    avatarUrl: null
                     role: USER
                     emailVerified: false
-                    timezone: Asia/Ho_Chi_Minh
                   profileCompleted: false
-                  emailVerified: false
+                  isNewUser: false
                 error: null
         '400':
           $ref: '#/components/responses/ValidationError'
@@ -73,13 +73,13 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseError'
               example:
                 success: false
                 data: null
                 error:
                   code: EMAIL_ALREADY_EXISTS
-                  message: Email này đã được đăng ký.
+                  message: Email already exists
                   details: null
         '429':
           $ref: '#/components/responses/TooManyRequests'
@@ -94,12 +94,14 @@ paths:
         `INVALID_CREDENTIALS`. Khoá tạm sau 5 lần sai trong 15 phút theo cặp email + IP (429).
         Tài khoản chưa xác minh email vẫn đăng nhập được (`emailVerified = false`); mobile cần chuyển tới màn nhập mã.
       security: []
+      parameters:
+        - $ref: '#/components/parameters/DeviceInfoHeader'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/LoginRequest'
             example:
               email: an.nguyen@example.com
               password: Matkhau123
@@ -109,7 +111,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseAuth'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -117,27 +119,16 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseError'
               example:
                 success: false
                 data: null
                 error:
                   code: INVALID_CREDENTIALS
-                  message: Email hoặc mật khẩu không đúng.
+                  message: Invalid credentials
                   details: null
         '403':
-          description: Tài khoản bị khoá (`ACCOUNT_DISABLED`).
-          content:
-            application/json:
-              schema:
-                type: object
-              example:
-                success: false
-                data: null
-                error:
-                  code: ACCOUNT_DISABLED
-                  message: Tài khoản đã bị vô hiệu hoá.
-                  details: null
+          $ref: '#/components/responses/AccountDisabled'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -152,19 +143,21 @@ paths:
         `JWT_REFRESH_REUSE_GRACE`) sẽ thu hồi cả họ token. Mobile nên gộp các lần refresh đồng thời thành một
         lần gọi và không xoá phiên chỉ vì một 401 đơn lẻ ngay sau khi refresh thành công.
       security: []
+      parameters:
+        - $ref: '#/components/parameters/DeviceInfoHeader'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/RefreshTokenRequest'
       responses:
         '200':
           description: Cặp token mới.
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseAuth'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -172,13 +165,13 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseError'
               example:
                 success: false
                 data: null
                 error:
                   code: REFRESH_TOKEN_INVALID
-                  message: Phiên đăng nhập không còn hiệu lực.
+                  message: Refresh token is invalid
                   details: null
 
   /api/auth/logout:
@@ -196,7 +189,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/LogoutRequest'
       responses:
         '204':
           description: Đã đăng xuất. Không có nội dung.
@@ -207,31 +200,33 @@ paths:
       operationId: changePassword
       summary: Đổi mật khẩu khi đã đăng nhập
       description: |
-        FR-AUTH-05. Cần Bearer. Mật khẩu mới theo cùng quy tắc với đăng ký và phải khác mật khẩu cũ.
+        FR-AUTH-05. Cần Bearer. Mật khẩu mới theo cùng quy tắc với đăng ký và phải khác mật khẩu cũ (`PASSWORD_UNCHANGED`).
         Thành công thì thu hồi mọi refresh token (các phiên khác bị đăng xuất) và cấp cặp token mới cho
         thiết bị đang dùng. Tài khoản chỉ dùng Google (chưa có mật khẩu) nhận 400 `PASSWORD_NOT_SET` và
         nên đặt mật khẩu qua `forgot-password`.
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DeviceInfoHeader'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/ChangePasswordRequest'
       responses:
         '200':
           description: Đổi mật khẩu thành công, trả cặp token mới.
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseAuth'
         '400':
-          description: Dữ liệu sai, mật khẩu hiện tại sai, hoặc tài khoản chưa có mật khẩu.
+          description: Dữ liệu sai, mật khẩu hiện tại sai, mật khẩu mới trùng mật khẩu cũ, hoặc tài khoản chưa có mật khẩu.
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseError'
               examples:
                 validation:
                   summary: Lỗi validate
@@ -240,10 +235,9 @@ paths:
                     data: null
                     error:
                       code: VALIDATION_ERROR
-                      message: Dữ liệu không hợp lệ.
+                      message: Validation failed
                       details:
-                        - field: newPassword
-                          message: Mật khẩu phải có ít nhất 8 ký tự gồm cả chữ và số.
+                        newPassword: Mật khẩu phải có ít nhất 8 ký tự gồm cả chữ và số.
                 invalidCurrent:
                   summary: Mật khẩu hiện tại sai
                   value:
@@ -251,7 +245,16 @@ paths:
                     data: null
                     error:
                       code: INVALID_CURRENT_PASSWORD
-                      message: Mật khẩu hiện tại không đúng.
+                      message: Current password is invalid
+                      details: null
+                passwordUnchanged:
+                  summary: Mật khẩu mới trùng mật khẩu hiện tại
+                  value:
+                    success: false
+                    data: null
+                    error:
+                      code: PASSWORD_UNCHANGED
+                      message: New password must differ from current password
                       details: null
                 passwordNotSet:
                   summary: Tài khoản chỉ dùng Google
@@ -260,10 +263,12 @@ paths:
                     data: null
                     error:
                       code: PASSWORD_NOT_SET
-                      message: Tài khoản chưa có mật khẩu.
+                      message: Password is not set
                       details: null
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
 
   /api/auth/google:
     post:
@@ -280,19 +285,21 @@ paths:
         token); (3) chưa có gì → tạo tài khoản mới, `isNewUser = true`. Mobile dựa vào `isNewUser` và
         `profileCompleted` để chuyển sang màn thiết lập hồ sơ.
       security: []
+      parameters:
+        - $ref: '#/components/parameters/DeviceInfoHeader'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/GoogleLoginRequest'
       responses:
         '200':
           description: Đăng nhập thành công.
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseAuth'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -300,13 +307,41 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseError'
               example:
                 success: false
                 data: null
                 error:
                   code: GOOGLE_TOKEN_INVALID
-                  message: Không xác minh được tài khoản Google.
+                  message: Google token is invalid
+                  details: null
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+        '409':
+          description: Tài khoản Google đã được liên kết với một tài khoản khác (`GOOGLE_ACCOUNT_CONFLICT`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseError'
+              example:
+                success: false
+                data: null
+                error:
+                  code: GOOGLE_ACCOUNT_CONFLICT
+                  message: Google account is already linked to another account
+                  details: null
+        '503':
+          description: Không thể xác minh Google ID token do nhà cung cấp tạm thời không khả dụng (`GOOGLE_PROVIDER_UNAVAILABLE`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseError'
+              example:
+                success: false
+                data: null
+                error:
+                  code: GOOGLE_PROVIDER_UNAVAILABLE
+                  message: Google authentication is temporarily unavailable
                   details: null
 
   /api/auth/forgot-password:
@@ -316,24 +351,27 @@ paths:
       summary: Yêu cầu mã OTP đặt lại mật khẩu
       description: |
         FR-AUTH-04. Nếu email tồn tại, gửi OTP 6 chữ số (hạn 15 phút). **Luôn trả 200** dù email có tồn tại
-        hay không, để không lộ email nào đã đăng ký. Phase 5 giới hạn 3 mã/giờ/email và khoảng cách 60 giây;
-        khi vượt giới hạn hệ thống vẫn trả 200 và không gửi thư mới. Giới hạn 10 yêu cầu/giờ/IP thuộc Phase 7.
+        hay không, để không lộ email nào đã đăng ký. Hệ thống giới hạn 3 mã/giờ/email và khoảng cách 60 giây;
+        khi vượt giới hạn theo email hệ thống vẫn trả 200 và không gửi thư mới. Giới hạn theo IP (10 yêu cầu/giờ/IP)
+        trả về `429 TOO_MANY_REQUESTS` kèm header `Retry-After`.
       security: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/ForgotPasswordRequest'
       responses:
         '200':
           description: Đã tiếp nhận yêu cầu.
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseVoid'
         '400':
           $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /api/auth/reset-password:
     post:
@@ -350,7 +388,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/ResetPasswordRequest'
       responses:
         '204':
           description: Đặt lại mật khẩu thành công. Không có nội dung.
@@ -359,7 +397,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseError'
               examples:
                 validation:
                   summary: Lỗi validate
@@ -368,10 +406,9 @@ paths:
                     data: null
                     error:
                       code: VALIDATION_ERROR
-                      message: Dữ liệu không hợp lệ.
+                      message: Validation failed
                       details:
-                        - field: code
-                          message: Mã gồm đúng 6 chữ số.
+                        code: Mã gồm đúng 6 chữ số.
                 invalidCode:
                   summary: Mã sai, hết hạn hoặc đã dùng
                   value:
@@ -379,7 +416,7 @@ paths:
                     data: null
                     error:
                       code: RESET_CODE_INVALID
-                      message: Mã không hợp lệ hoặc đã hết hạn.
+                      message: Reset code is invalid
                       details: null
 
   /api/auth/verify-email:
@@ -390,7 +427,7 @@ paths:
       description: |
         FR-AUTH-09. Cần Bearer; chỉ tác động lên user trong token, không nhận email hay id từ client.
         Mã đúng thì đặt `email_verified = true` và trả **access token mới** có claim `email_verified = true`
-        (refresh token giữ nguyên). Nếu email đã xác minh từ trước thì bỏ qua bước kiểm mã và vẫn trả 200.
+        (`refreshToken` là `null` vì refresh token hiện tại giữ nguyên). Nếu email đã xác minh từ trước thì bỏ qua bước kiểm mã và vẫn trả 200.
         Mã sai, hết hạn, đã bị mã mới thay hoặc đã bị khoá (sai quá 5 lần) đều trả `VERIFICATION_CODE_INVALID`.
       security:
         - bearerAuth: []
@@ -399,7 +436,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/VerifyEmailRequest'
             example:
               code: '123456'
       responses:
@@ -408,13 +445,13 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseAuth'
         '400':
           description: Dữ liệu sai hoặc mã không hợp lệ.
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseError'
               examples:
                 validation:
                   summary: Lỗi validate
@@ -423,10 +460,9 @@ paths:
                     data: null
                     error:
                       code: VALIDATION_ERROR
-                      message: Dữ liệu không hợp lệ.
+                      message: Validation failed
                       details:
-                        - field: code
-                          message: Mã gồm đúng 6 chữ số.
+                        code: Mã gồm đúng 6 chữ số.
                 invalidCode:
                   summary: Mã sai, hết hạn, bị thay hoặc bị khoá
                   value:
@@ -434,10 +470,12 @@ paths:
                     data: null
                     error:
                       code: VERIFICATION_CODE_INVALID
-                      message: Mã xác minh không hợp lệ hoặc đã hết hạn.
+                      message: Verification code is invalid
                       details: null
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
 
   /api/auth/resend-verification:
     post:
@@ -445,10 +483,10 @@ paths:
       operationId: resendVerification
       summary: Gửi lại mã OTP xác minh email
       description: |
-        FR-AUTH-09. Cần Bearer, không có body. Mã cũ chưa dùng bị vô hiệu. Giới hạn: cách nhau ≥ 60 giây,
-        tối đa 3 mã/giờ/user; vượt thì 429 (chưa có `Retry-After`, sẽ bổ sung ở Phase 7). Giới hạn
-        10 yêu cầu/giờ/IP thuộc Phase 7. Email đã xác minh thì 409
-        `EMAIL_ALREADY_VERIFIED`.
+        FR-AUTH-09. Cần Bearer, không có body. Mã cũ chưa dùng bị vô hiệu.
+        - Giới hạn theo IP: tối đa 10 yêu cầu/giờ/IP -> `429 TOO_MANY_REQUESTS` kèm header `Retry-After` và `details` là số giây chờ.
+        - Giới hạn theo user: cách nhau ≥ 60 giây và tối đa 3 mã/giờ/user -> `429 TOO_MANY_REQUESTS` (không kèm `Retry-After`, `details: null`).
+        - Email đã xác minh trả `409 EMAIL_ALREADY_VERIFIED`.
       security:
         - bearerAuth: []
       responses:
@@ -461,13 +499,13 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseError'
               example:
                 success: false
                 data: null
                 error:
                   code: EMAIL_ALREADY_VERIFIED
-                  message: Email đã được xác minh.
+                  message: Email is already verified
                   details: null
         '429':
           $ref: '#/components/responses/TooManyRequests'
@@ -479,14 +517,14 @@ paths:
       summary: Xem thông tin tài khoản hiện tại
       description: |
         FR-AUTH-08. Được phép gọi cả khi `emailVerified = false` (để mobile đọc trạng thái xác minh).
-        Thông tin hồ sơ sức khoẻ (`GET /api/users/me/profile`) thuộc module PROFILE, không nằm trong spec này.
+        Thông tin hồ sơ sức khoẻ (`GET /api/v1/users/me/profile`) thuộc module PROFILE, không nằm trong spec này.
       responses:
         '200':
           description: Thông tin tài khoản.
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseUserProfile'
         '401':
           $ref: '#/components/responses/Unauthorized'
     put:
@@ -501,7 +539,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/UpdateUserRequest'
             example:
               displayName: Nguyễn Văn An
               timezone: Asia/Ho_Chi_Minh
@@ -511,7 +549,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseUserProfile'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -531,7 +569,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/DeleteAccountRequest'
       responses:
         '204':
           description: Đã xoá tài khoản. Không có nội dung.
@@ -542,15 +580,28 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseError'
         '403':
           $ref: '#/components/responses/EmailNotVerified'
+        '409':
+          description: Không thể xoá quản trị viên đang hoạt động cuối cùng (`LAST_ADMIN`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseError'
+              example:
+                success: false
+                data: null
+                error:
+                  code: LAST_ADMIN
+                  message: Cannot remove the last active admin
+                  details: null
         '503':
           description: Không thể xác minh Google ID token do nhà cung cấp tạm thời không khả dụng (`GOOGLE_PROVIDER_UNAVAILABLE`).
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseError'
 
   /api/users/me/avatar:
     post:
@@ -559,7 +610,7 @@ paths:
       summary: Tải ảnh đại diện
       description: |
         FR-AUTH-08. Chỉ JPEG hoặc PNG, tối đa 2 MB. Loại tệp được kiểm tra theo **nội dung**, không tin đuôi tệp hay
-        `Content-Type`. Ảnh cũ bị xoá. Trả URL ký có thời hạn. Yêu cầu email đã xác minh.
+        `Content-Type`. Ảnh được thu nhỏ tối đa 512x512 px (giữ tỷ lệ), xoá EXIF, mã hoá lại và xoá ảnh cũ. Trả URL ký có thời hạn. Yêu cầu email đã xác minh.
       requestBody:
         required: true
         content:
@@ -581,19 +632,19 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseAvatar'
         '400':
           description: Tệp sai định dạng hoặc thiếu (`INVALID_FILE`).
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseError'
               example:
                 success: false
                 data: null
                 error:
                   code: INVALID_FILE
-                  message: Chỉ chấp nhận ảnh JPEG hoặc PNG.
+                  message: Invalid file
                   details: null
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -604,13 +655,13 @@ paths:
           content:
             application/json:
               schema:
-                type: object
+                $ref: '#/components/schemas/ApiResponseError'
               example:
                 success: false
                 data: null
                 error:
                   code: PAYLOAD_TOO_LARGE
-                  message: Ảnh vượt quá dung lượng tối đa 2 MB.
+                  message: Payload is too large
                   details: null
 
 components:
@@ -621,6 +672,16 @@ components:
       bearerFormat: JWT
       description: Access token JWT lấy từ `register`, `login`, `google`, `refresh` hoặc `change-password`.
 
+  parameters:
+    DeviceInfoHeader:
+      name: X-Device-Info
+      in: header
+      required: false
+      description: Mô tả thiết bị client (tối đa 255 ký tự; mặc định fallback sang `User-Agent`).
+      schema:
+        type: string
+        maxLength: 255
+
   headers:
     RetryAfter:
       description: Số giây cần chờ trước khi gọi lại.
@@ -629,19 +690,315 @@ components:
         minimum: 1
         examples: [60]
 
+  schemas:
+    Role:
+      type: string
+      enum: [USER, ADMIN]
+
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: integer
+            - type: 'null'
+
+    ApiResponseError:
+      type: object
+      required: [success, data, error]
+      properties:
+        success:
+          type: boolean
+          example: false
+        data:
+          type: 'null'
+          example: null
+        error:
+          $ref: '#/components/schemas/ApiError'
+
+    ApiResponseVoid:
+      type: object
+      required: [success, data, error]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: 'null'
+          example: null
+        error:
+          type: 'null'
+          example: null
+
+    # REQUEST SCHEMAS
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 255
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          description: Tối thiểu 8 ký tự, tối đa 72 byte UTF-8, phải chứa ít nhất 1 chữ cái và 1 chữ số.
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 255
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 72
+
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          minLength: 1
+
+    LogoutRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: [string, 'null']
+        allDevices:
+          type: [boolean, 'null']
+          default: false
+
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 72
+        newPassword:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          description: Tối thiểu 8 ký tự, tối đa 72 byte UTF-8, phải chứa ít nhất 1 chữ cái và 1 chữ số.
+
+    GoogleLoginRequest:
+      type: object
+      required: [idToken]
+      properties:
+        idToken:
+          type: string
+          minLength: 1
+          maxLength: 4096
+
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+
+    ResetPasswordRequest:
+      type: object
+      required: [email, code, newPassword]
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+        code:
+          type: string
+          pattern: '^\d{6}$'
+        newPassword:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          description: Tối thiểu 8 ký tự, tối đa 72 byte UTF-8, phải chứa ít nhất 1 chữ cái và 1 chữ số.
+
+    VerifyEmailRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^\d{6}$'
+
+    UpdateUserRequest:
+      type: object
+      required: [displayName, timezone]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Múi giờ IANA hợp lệ trong `ZoneId.getAvailableZoneIds()`.
+
+    DeleteAccountRequest:
+      type: object
+      properties:
+        password:
+          type: [string, 'null']
+          format: password
+          maxLength: 200
+        idToken:
+          type: [string, 'null']
+          maxLength: 4096
+
+    # RESPONSE SCHEMAS
+    UserSummary:
+      type: object
+      required: [id, email, displayName, role, emailVerified]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        emailVerified:
+          type: boolean
+
+    AuthResponse:
+      type: object
+      required: [accessToken, refreshToken, tokenType, expiresIn, user, profileCompleted, isNewUser]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: [string, 'null']
+          description: Có giá trị ở `register`/`login`/`google`/`refresh`/`change-password`; là `null` ở `verify-email`.
+        tokenType:
+          type: string
+          example: Bearer
+        expiresIn:
+          type: integer
+          format: int64
+          example: 900
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        profileCompleted:
+          type: boolean
+        isNewUser:
+          type: boolean
+
+    UserProfileResponse:
+      type: object
+      required: [id, email, emailVerified, displayName, timezone, avatarUrl, role, weightKg]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        emailVerified:
+          type: boolean
+        displayName:
+          type: string
+        timezone:
+          type: string
+          example: Asia/Ho_Chi_Minh
+        avatarUrl:
+          type: [string, 'null']
+        role:
+          $ref: '#/components/schemas/Role'
+        weightKg:
+          type: [number, 'null']
+
+    AvatarResponse:
+      type: object
+      required: [avatarUrl]
+      properties:
+        avatarUrl:
+          type: string
+
+    ApiResponseAuth:
+      type: object
+      required: [success, data, error]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: '#/components/schemas/AuthResponse'
+        error:
+          type: 'null'
+          example: null
+
+    ApiResponseUserProfile:
+      type: object
+      required: [success, data, error]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: '#/components/schemas/UserProfileResponse'
+        error:
+          type: 'null'
+          example: null
+
+    ApiResponseAvatar:
+      type: object
+      required: [success, data, error]
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: '#/components/schemas/AvatarResponse'
+        error:
+          type: 'null'
+          example: null
+
   responses:
     ValidationError:
       description: Dữ liệu không hợp lệ (`VALIDATION_ERROR`); `details` là object map theo từng trường.
       content:
         application/json:
           schema:
-            type: object
+            $ref: '#/components/schemas/ApiResponseError'
           example:
             success: false
             data: null
             error:
               code: VALIDATION_ERROR
-              message: Dữ liệu không hợp lệ.
+              message: Validation failed
               details:
                 password: Mật khẩu phải có ít nhất 8 ký tự gồm cả chữ và số.
     Unauthorized:
@@ -649,40 +1006,53 @@ components:
       content:
         application/json:
           schema:
-            type: object
+            $ref: '#/components/schemas/ApiResponseError'
           example:
             success: false
             data: null
             error:
               code: UNAUTHORIZED
-              message: Chưa xác thực hoặc phiên đã hết hạn.
-              details: {}
+              message: Authentication required
+              details: null
+    AccountDisabled:
+      description: Tài khoản bị khoá (`ACCOUNT_DISABLED`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponseError'
+          example:
+            success: false
+            data: null
+            error:
+              code: ACCOUNT_DISABLED
+              message: Account disabled
+              details: null
     EmailNotVerified:
       description: Email chưa xác minh (`EMAIL_NOT_VERIFIED`). Mobile chuyển về màn nhập mã OTP.
       content:
         application/json:
           schema:
-            type: object
+            $ref: '#/components/schemas/ApiResponseError'
           example:
             success: false
             data: null
             error:
               code: EMAIL_NOT_VERIFIED
-              message: Vui lòng xác minh email trước khi tiếp tục.
-              details: {}
+              message: Email is not verified
+              details: null
     TooManyRequests:
-      description: Vượt giới hạn tần suất (`TOO_MANY_REQUESTS`).
+      description: "Vượt giới hạn tần suất (`TOO_MANY_REQUESTS`). Rate limit theo IP/email trả header `Retry-After` và `details` là số giây chờ; cooldown resend theo user trả `details: null`."
       headers:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
       content:
         application/json:
           schema:
-            type: object
+            $ref: '#/components/schemas/ApiResponseError'
           example:
             success: false
             data: null
             error:
               code: TOO_MANY_REQUESTS
-              message: Bạn thao tác quá nhanh, vui lòng thử lại sau.
-              details: {}
+              message: Too many requests
+              details: 60

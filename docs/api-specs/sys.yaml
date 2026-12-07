@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Kallo SYS API
   version: 1.0.0
-  description: Device, notification, attribution, offline sync, and WebSocket contracts.
+  description: Device, notification, attribution, offline sync, admin notification management, and WebSocket contracts.
 servers:
   - url: http://localhost:8080
 security:
@@ -37,7 +37,12 @@ paths:
       responses:
         '200':
           description: Registered device.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseDevice' }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/devices/{id}:
     delete:
@@ -45,8 +50,10 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/DeviceId' }
       responses:
-        '204': { description: Device removed. }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '204': { description: Device removed (idempotent if missing). }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/notifications:
     get:
       tags: [Notifications]
@@ -55,13 +62,26 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
         - { name: unreadOnly, in: query, schema: { type: boolean, default: false } }
       responses:
-        '200': { description: Notification page. }
+        '200':
+          description: Notification page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseNotificationPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/notifications/unread-count:
     get:
       tags: [Notifications]
       responses:
-        '200': { description: Unread count. }
+        '200':
+          description: Unread count.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseUnreadCount' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/notifications/{id}/read:
     put:
       tags: [Notifications]
@@ -69,12 +89,17 @@ paths:
         - { $ref: '#/components/parameters/NotificationId' }
       responses:
         '204': { description: Marked read. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/notifications/read-all:
     put:
       tags: [Notifications]
       responses:
         '204': { description: Marked all read. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/notifications/{id}:
     delete:
       tags: [Notifications]
@@ -82,12 +107,21 @@ paths:
         - { $ref: '#/components/parameters/NotificationId' }
       responses:
         '204': { description: Soft deleted. }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /api/notification-settings:
     get:
       tags: [Notification settings]
       responses:
-        '200': { description: Current settings. }
+        '200':
+          description: Current settings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseNotificationSettings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     put:
       tags: [Notification settings]
       requestBody:
@@ -95,19 +129,36 @@ paths:
         content:
           application/json: { schema: { $ref: '#/components/schemas/NotificationSettingsRequest' } }
       responses:
-        '200': { description: Updated settings. }
+        '200':
+          description: Updated settings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseNotificationSettings' }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/sync/push:
     post:
       tags: [Sync]
+      description: Push up to 200 offline operations; currently `FOOD_LOG` and `WATER_LOG` apply while other entity types return per-item `REJECTED` (`UNKNOWN_ENTITY`).
       requestBody:
         required: true
         content:
           application/json: { schema: { $ref: '#/components/schemas/SyncPushRequest' } }
       responses:
-        '200': { description: Per-operation sync results. }
-        '413': { description: Batch exceeds configured size. }
+        '200':
+          description: Per-operation sync results.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseSyncPush' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413':
+          description: Batch exceeds configured size (`SYNC_BATCH_TOO_LARGE`).
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/sync/pull:
     get:
@@ -116,16 +167,30 @@ paths:
         - { $ref: '#/components/parameters/Cursor' }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 500 } }
       responses:
-        '200': { description: Changes since cursor. }
-        '409': { description: Full resync required. }
+        '200':
+          description: Changes since cursor.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseSyncPull' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Full resync required (`FULL_RESYNC_REQUIRED`).
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/notifications/audience-options:
     get:
       tags: [Admin notification campaigns]
       responses:
-        '200': { description: Available targeting platforms, versions, goals, and safety settings. }
-        '401': { description: Unauthorized. }
-        '403': { description: Admin role required. }
+        '200':
+          description: Available targeting platforms, versions, goals, and safety settings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminAudienceOptions' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/admin/notifications/campaigns/estimate:
     post:
       tags: [Admin notification campaigns]
@@ -134,19 +199,33 @@ paths:
         content:
           application/json: { schema: { $ref: '#/components/schemas/NotificationAudienceFilterRequest' } }
       responses:
-        '200': { description: Estimated user and push device counts. }
+        '200':
+          description: Estimated user and push device counts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminAudienceEstimate' }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/notifications/templates:
     get:
       tags: [Admin notification templates]
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 100 } }
         - { name: active, in: query, schema: { type: boolean } }
-        - { name: sort, in: query, schema: { type: string, default: 'updatedAt,desc' } }
+        - { name: sort, in: query, description: 'Allowed sort fields: code, name, createdAt, updatedAt.', schema: { type: string, default: 'updatedAt,desc' } }
         - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
         - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
-        '200': { description: Paginated templates. }
+        '200':
+          description: Paginated templates.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminTemplatePage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Admin notification templates]
       requestBody:
@@ -154,16 +233,33 @@ paths:
         content:
           application/json: { schema: { $ref: '#/components/schemas/CreateNotificationTemplateRequest' } }
       responses:
-        '201': { description: Created template. }
+        '201':
+          description: Created template.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminTemplate' }
         '400': { $ref: '#/components/responses/ValidationError' }
-        '409': { description: Duplicate template code. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Duplicate template code (`NOTIFICATION_TEMPLATE_CODE_EXISTS`).
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/notifications/templates/{id}:
     parameters:
-      - { $ref: '#/components/parameters/NotificationId' }
+      - { $ref: '#/components/parameters/ResourceId' }
     get:
       tags: [Admin notification templates]
       responses:
-        '200': { description: Template detail. }
+        '200':
+          description: Template detail.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminTemplate' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Admin notification templates]
@@ -172,13 +268,23 @@ paths:
         content:
           application/json: { schema: { $ref: '#/components/schemas/UpdateNotificationTemplateRequest' } }
       responses:
-        '200': { description: Updated template. }
+        '200':
+          description: Updated template.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminTemplate' }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Version conflict. }
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`).
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/notifications/templates/{id}/activate:
     parameters:
-      - { $ref: '#/components/parameters/NotificationId' }
+      - { $ref: '#/components/parameters/ResourceId' }
     post:
       tags: [Admin notification templates]
       requestBody:
@@ -186,12 +292,23 @@ paths:
         content:
           application/json: { schema: { $ref: '#/components/schemas/NotificationVersionedReasonRequest' } }
       responses:
-        '200': { description: Activated template. }
+        '200':
+          description: Activated template.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminTemplate' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Version conflict. }
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`).
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/notifications/templates/{id}/deactivate:
     parameters:
-      - { $ref: '#/components/parameters/NotificationId' }
+      - { $ref: '#/components/parameters/ResourceId' }
     post:
       tags: [Admin notification templates]
       requestBody:
@@ -199,23 +316,41 @@ paths:
         content:
           application/json: { schema: { $ref: '#/components/schemas/NotificationVersionedReasonRequest' } }
       responses:
-        '200': { description: Deactivated template. }
+        '200':
+          description: Deactivated template.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminTemplate' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Version conflict. }
+        '409':
+          description: Version conflict (`VERSION_CONFLICT`).
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/notifications/campaigns:
     get:
       tags: [Admin notification campaigns]
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 100 } }
-        - { name: status, in: query, schema: { type: string, enum: [DRAFT, SCHEDULED, PROCESSING, COMPLETED, PARTIAL_FAILED, FAILED, CANCELLED] } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/NotificationCampaignStatus' } }
         - { name: templateId, in: query, schema: { type: string, format: uuid } }
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
-        - { name: sort, in: query, schema: { type: string, default: 'createdAt,desc' } }
+        - { name: sort, in: query, description: 'Allowed sort fields: createdAt, scheduledAt, completedAt, name.', schema: { type: string, default: 'createdAt,desc' } }
         - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
         - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
-        '200': { description: Paginated campaign history. }
+        '200':
+          description: Paginated campaign history (`livePushedCount`, `liveReadCount`, `liveDeletedCount` are null in list view).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminCampaignPage' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Admin notification campaigns]
       requestBody:
@@ -223,19 +358,43 @@ paths:
         content:
           application/json: { schema: { $ref: '#/components/schemas/CreateNotificationCampaignRequest' } }
       responses:
-        '200': { description: Idempotent replay. }
-        '201': { description: Campaign created, scheduled, or started. }
+        '200':
+          description: Idempotent replay.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminCampaign' }
+        '201':
+          description: Campaign created, scheduled, or started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminCampaign' }
         '400': { $ref: '#/components/responses/ValidationError' }
-        '403': { description: Admin broadcast disabled. }
-        '409': { description: Idempotency key reused with different payload. }
-        '422': { description: Large audience confirmation required. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Idempotency key reused with different payload (`IDEMPOTENCY_KEY_REUSED`).
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
+        '422':
+          description: Large audience confirmation required (`CAMPAIGN_NEEDS_CONFIRMATION`).
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/notifications/campaigns/{id}:
     parameters:
-      - { $ref: '#/components/parameters/NotificationId' }
+      - { $ref: '#/components/parameters/ResourceId' }
     get:
       tags: [Admin notification campaigns]
       responses:
-        '200': { description: Campaign detail with delivery and live read/push metrics. }
+        '200':
+          description: Campaign detail with delivery and live read/push metrics.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminCampaign' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       tags: [Admin notification campaigns]
@@ -244,13 +403,23 @@ paths:
         content:
           application/json: { schema: { $ref: '#/components/schemas/UpdateNotificationCampaignRequest' } }
       responses:
-        '200': { description: Updated campaign. }
+        '200':
+          description: Updated campaign.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminCampaign' }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Version conflict or campaign not editable. }
+        '409':
+          description: Version conflict or campaign not editable (`VERSION_CONFLICT`, `CAMPAIGN_NOT_EDITABLE`).
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/notifications/campaigns/{id}/schedule:
     parameters:
-      - { $ref: '#/components/parameters/NotificationId' }
+      - { $ref: '#/components/parameters/ResourceId' }
     post:
       tags: [Admin notification campaigns]
       requestBody:
@@ -258,14 +427,23 @@ paths:
         content:
           application/json: { schema: { $ref: '#/components/schemas/ScheduleNotificationCampaignRequest' } }
       responses:
-        '200': { description: Campaign scheduled or rescheduled. }
+        '200':
+          description: Campaign scheduled or rescheduled.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminCampaign' }
         '400': { $ref: '#/components/responses/ValidationError' }
-        '403': { description: Admin broadcast disabled. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Version conflict or campaign not editable. }
+        '409':
+          description: Version conflict or campaign not editable (`VERSION_CONFLICT`, `CAMPAIGN_NOT_EDITABLE`).
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/notifications/campaigns/{id}/send:
     parameters:
-      - { $ref: '#/components/parameters/NotificationId' }
+      - { $ref: '#/components/parameters/ResourceId' }
     post:
       tags: [Admin notification campaigns]
       requestBody:
@@ -273,15 +451,27 @@ paths:
         content:
           application/json: { schema: { $ref: '#/components/schemas/SendNotificationCampaignRequest' } }
       responses:
-        '200': { description: Campaign dispatch started. }
+        '200':
+          description: Campaign dispatch started (`status = PROCESSING`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminCampaign' }
         '400': { $ref: '#/components/responses/ValidationError' }
-        '403': { description: Admin broadcast disabled. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Version conflict or campaign not sendable. }
-        '422': { description: Large audience confirmation required. }
+        '409':
+          description: Version conflict or campaign not sendable (`VERSION_CONFLICT`, `CAMPAIGN_NOT_SENDABLE`).
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
+        '422':
+          description: Large audience confirmation required (`CAMPAIGN_NEEDS_CONFIRMATION`).
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/admin/notifications/campaigns/{id}/cancel:
     parameters:
-      - { $ref: '#/components/parameters/NotificationId' }
+      - { $ref: '#/components/parameters/ResourceId' }
     post:
       tags: [Admin notification campaigns]
       requestBody:
@@ -289,9 +479,21 @@ paths:
         content:
           application/json: { schema: { $ref: '#/components/schemas/NotificationVersionedReasonRequest' } }
       responses:
-        '200': { description: Campaign cancelled. }
+        '200':
+          description: Campaign cancelled.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiResponseAdminCampaign' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Version conflict or campaign not cancellable. }
+        '409':
+          description: Version conflict or campaign not cancellable (`VERSION_CONFLICT`, `CAMPAIGN_NOT_CANCELLABLE`).
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -301,47 +503,109 @@ components:
   parameters:
     DeviceId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     NotificationId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    ResourceId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     Cursor: { name: cursor, in: query, schema: { type: string } }
   responses:
     ValidationError:
-      description: Validation error.
+      description: Validation or parameter error (`VALIDATION_ERROR`, `MALFORMED_REQUEST`, `INVALID_PARAMETER`, `INVALID_TIME_RANGE`, `INVALID_SCHEDULE_TIME`).
+      content:
+        application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
+    Unauthorized:
+      description: Missing or invalid bearer token (`UNAUTHORIZED`).
+      content:
+        application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
+    Forbidden:
+      description: Email unverified (`EMAIL_NOT_VERIFIED`), insufficient admin role (`FORBIDDEN`), or admin broadcast disabled (`ADMIN_BROADCAST_DISABLED`).
       content:
         application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
     NotFound:
-      description: Resource not found or belongs to another user.
+      description: Resource not found or belongs to another user (`NOT_FOUND`, `NOTIFICATION_NOT_FOUND`, `NOTIFICATION_TEMPLATE_NOT_FOUND`, `NOTIFICATION_CAMPAIGN_NOT_FOUND`).
+      content:
+        application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
     TooManyRequests:
-      description: Rate limit exceeded. Redis failure is fail-open.
+      description: Rate limit exceeded (`TOO_MANY_REQUESTS`). Redis failure is fail-open.
       headers:
         Retry-After: { schema: { type: integer, format: int64 } }
+      content:
+        application/json: { schema: { $ref: '#/components/schemas/ApiErrorResponse' } }
   schemas:
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details:
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: integer
+            - type: 'null'
+    ApiErrorResponse:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: false }
+        data: { type: 'null', example: null }
+        error: { $ref: '#/components/schemas/ApiError' }
+
+    DevicePlatform:
+      type: string
+      enum: [ANDROID, IOS]
+    GoalType:
+      type: string
+      enum: [LOSE_WEIGHT, MAINTAIN_WEIGHT, GAIN_WEIGHT]
+    NotificationType:
+      type: string
+      enum: [WATER_REMINDER, MEAL_REMINDER, CALORIE_OVER, BADGE_EARNED, FRIEND_REQUEST, FRIEND_OVERTAKE, CHAT_REPLY, FOOD_SUBMISSION_APPROVED, FOOD_SUBMISSION_REJECTED, SYSTEM]
+    SyncEntityType:
+      type: string
+      enum: [WATER_LOG, WEIGHT_LOG, FOOD_LOG, ACTIVITY_LOG, BODY_METRIC]
+    SyncApplyStatus:
+      type: string
+      enum: [APPLIED, UNCHANGED, CONFLICT_SERVER_WINS, REJECTED]
+    SyncOperationType:
+      type: string
+      enum: [UPSERT, DELETE]
+    CampaignSendMode:
+      type: string
+      enum: [DRAFT, SEND_NOW, SCHEDULE]
+    NotificationCampaignStatus:
+      type: string
+      enum: [DRAFT, SCHEDULED, PROCESSING, COMPLETED, PARTIAL_FAILED, FAILED, CANCELLED]
+
     RegisterDeviceRequest:
       type: object
       required: [token, platform]
       properties:
-        token: { type: string, maxLength: 512 }
-        platform: { type: string, enum: [ANDROID, IOS] }
-        locale: { type: string, maxLength: 10 }
-        appVersion: { type: string, maxLength: 20 }
+        token: { type: string, minLength: 1, maxLength: 512 }
+        platform: { $ref: '#/components/schemas/DevicePlatform' }
+        locale: { type: [string, 'null'], maxLength: 10 }
+        appVersion: { type: [string, 'null'], maxLength: 20 }
+
     NotificationSettingsRequest:
       type: object
       required: [language, pushEnabled, waterReminderEnabled, waterStartTime, waterEndTime, waterIntervalMinutes, mealReminderEnabled, calorieAlertEnabled, calorieAlertThresholdPct, socialEnabled, dndEnabled, dndStartTime, dndEndTime]
+      description: Cross-field rules require `waterEndTime > waterStartTime` and `dndEndTime != dndStartTime`.
       properties:
         language: { type: string, enum: [vi, en] }
         pushEnabled: { type: boolean }
         waterReminderEnabled: { type: boolean }
-        waterStartTime: { type: string, pattern: '^\\d{2}:\\d{2}$' }
-        waterEndTime: { type: string, pattern: '^\\d{2}:\\d{2}$' }
+        waterStartTime: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+        waterEndTime: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
         waterIntervalMinutes: { type: integer, minimum: 30, maximum: 720 }
         mealReminderEnabled: { type: boolean }
-        mealBreakfastTime: { type: string, nullable: true }
-        mealLunchTime: { type: string, nullable: true }
-        mealDinnerTime: { type: string, nullable: true }
+        mealBreakfastTime: { type: [string, 'null'], pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+        mealLunchTime: { type: [string, 'null'], pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+        mealDinnerTime: { type: [string, 'null'], pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
         calorieAlertEnabled: { type: boolean }
         calorieAlertThresholdPct: { type: integer, minimum: 100, maximum: 200 }
         socialEnabled: { type: boolean }
+        chatReplyEnabled: { type: [boolean, 'null'], default: true }
         dndEnabled: { type: boolean }
-        dndStartTime: { type: string, pattern: '^\\d{2}:\\d{2}$' }
-        dndEndTime: { type: string, pattern: '^\\d{2}:\\d{2}$' }
+        dndStartTime: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+        dndEndTime: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+
     SyncPushRequest:
       type: object
       required: [operations]
@@ -351,22 +615,533 @@ components:
           minItems: 1
           maxItems: 200
           items: { $ref: '#/components/schemas/SyncOperation' }
+
     SyncOperation:
       type: object
       required: [clientUuid, entityType, operation, updatedAt]
       properties:
         clientUuid: { type: string, format: uuid }
-        entityType: { type: string, enum: [WATER_LOG, WEIGHT_LOG, FOOD_LOG, ACTIVITY_LOG] }
-        operation: { type: string, enum: [UPSERT, DELETE] }
+        entityType: { $ref: '#/components/schemas/SyncEntityType' }
+        operation: { $ref: '#/components/schemas/SyncOperationType' }
         updatedAt: { type: string, format: date-time }
-        data: { type: object, additionalProperties: true }
-    ApiResponseAttributions: { type: object }
-    ApiErrorResponse: { type: object }
-    NotificationAudienceFilterRequest: { type: object }
-    CreateNotificationTemplateRequest: { type: object }
-    UpdateNotificationTemplateRequest: { type: object }
-    NotificationVersionedReasonRequest: { type: object }
-    CreateNotificationCampaignRequest: { type: object }
-    UpdateNotificationCampaignRequest: { type: object }
-    ScheduleNotificationCampaignRequest: { type: object }
-    SendNotificationCampaignRequest: { type: object }
+        data: { type: [object, 'null'], additionalProperties: true }
+
+    NotificationAudienceFilterRequest:
+      type: object
+      properties:
+        platforms:
+          oneOf:
+            - type: array
+              uniqueItems: true
+              items: { $ref: '#/components/schemas/DevicePlatform' }
+            - type: 'null'
+        appVersions:
+          oneOf:
+            - type: array
+              uniqueItems: true
+              items: { type: string, maxLength: 20 }
+            - type: 'null'
+        goals:
+          oneOf:
+            - type: array
+              uniqueItems: true
+              items: { $ref: '#/components/schemas/GoalType' }
+            - type: 'null'
+
+    CreateNotificationTemplateRequest:
+      type: object
+      required: [code, name, titleVi, bodyVi, active]
+      properties:
+        code: { type: string, minLength: 2, maxLength: 50, pattern: '^[A-Z][A-Z0-9_]{1,49}$' }
+        name: { type: string, minLength: 2, maxLength: 100 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        titleVi: { type: string, minLength: 1, maxLength: 200 }
+        bodyVi: { type: string, minLength: 1, maxLength: 1000 }
+        titleEn: { type: [string, 'null'], maxLength: 200 }
+        bodyEn: { type: [string, 'null'], maxLength: 1000 }
+        pushTitleVi: { type: [string, 'null'], maxLength: 200 }
+        pushBodyVi: { type: [string, 'null'], maxLength: 1000 }
+        pushTitleEn: { type: [string, 'null'], maxLength: 200 }
+        pushBodyEn: { type: [string, 'null'], maxLength: 1000 }
+        deepLink: { type: [string, 'null'], maxLength: 200 }
+        active: { type: boolean }
+
+    UpdateNotificationTemplateRequest:
+      type: object
+      required: [version, name, titleVi, bodyVi, active]
+      properties:
+        version: { type: integer }
+        name: { type: string, minLength: 2, maxLength: 100 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        titleVi: { type: string, minLength: 1, maxLength: 200 }
+        bodyVi: { type: string, minLength: 1, maxLength: 1000 }
+        titleEn: { type: [string, 'null'], maxLength: 200 }
+        bodyEn: { type: [string, 'null'], maxLength: 1000 }
+        pushTitleVi: { type: [string, 'null'], maxLength: 200 }
+        pushBodyVi: { type: [string, 'null'], maxLength: 1000 }
+        pushTitleEn: { type: [string, 'null'], maxLength: 200 }
+        pushBodyEn: { type: [string, 'null'], maxLength: 1000 }
+        deepLink: { type: [string, 'null'], maxLength: 200 }
+        active: { type: boolean }
+        reason: { type: [string, 'null'], maxLength: 500, description: 'Required (5..500 chars, >1 distinct char) when content or active changes.' }
+
+    NotificationVersionedReasonRequest:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer }
+        reason: { type: [string, 'null'], maxLength: 500, description: 'Required (5..500 chars) on campaign cancel or when template status changes.' }
+
+    CreateNotificationCampaignRequest:
+      type: object
+      required: [clientRequestId, name, mode]
+      properties:
+        clientRequestId: { type: string, format: uuid }
+        name: { type: string, minLength: 2, maxLength: 150 }
+        mode: { $ref: '#/components/schemas/CampaignSendMode' }
+        templateId: { type: [string, 'null'], format: uuid }
+        variables:
+          oneOf:
+            - type: object
+              additionalProperties: { type: string }
+            - type: 'null'
+        audience:
+          oneOf:
+            - { $ref: '#/components/schemas/NotificationAudienceFilterRequest' }
+            - type: 'null'
+        titleVi: { type: [string, 'null'], maxLength: 200, description: 'Required when templateId is null.' }
+        bodyVi: { type: [string, 'null'], maxLength: 1000, description: 'Required when templateId is null.' }
+        titleEn: { type: [string, 'null'], maxLength: 200 }
+        bodyEn: { type: [string, 'null'], maxLength: 1000 }
+        pushTitleVi: { type: [string, 'null'], maxLength: 200 }
+        pushBodyVi: { type: [string, 'null'], maxLength: 1000 }
+        pushTitleEn: { type: [string, 'null'], maxLength: 200 }
+        pushBodyEn: { type: [string, 'null'], maxLength: 1000 }
+        deepLink: { type: [string, 'null'], maxLength: 200 }
+        scheduledAt: { type: [string, 'null'], format: date-time, description: 'Required and must be in the future when mode is SCHEDULE.' }
+        confirmLargeAudience: { type: [boolean, 'null'] }
+        reason: { type: [string, 'null'], maxLength: 500, description: 'Required (5..500 chars) when mode != DRAFT.' }
+
+    UpdateNotificationCampaignRequest:
+      type: object
+      required: [version, name]
+      properties:
+        version: { type: integer }
+        name: { type: string, minLength: 2, maxLength: 150 }
+        templateId: { type: [string, 'null'], format: uuid }
+        variables:
+          oneOf:
+            - type: object
+              additionalProperties: { type: string }
+            - type: 'null'
+        audience:
+          oneOf:
+            - { $ref: '#/components/schemas/NotificationAudienceFilterRequest' }
+            - type: 'null'
+        titleVi: { type: [string, 'null'], maxLength: 200 }
+        bodyVi: { type: [string, 'null'], maxLength: 1000 }
+        titleEn: { type: [string, 'null'], maxLength: 200 }
+        bodyEn: { type: [string, 'null'], maxLength: 1000 }
+        pushTitleVi: { type: [string, 'null'], maxLength: 200 }
+        pushBodyVi: { type: [string, 'null'], maxLength: 1000 }
+        pushTitleEn: { type: [string, 'null'], maxLength: 200 }
+        pushBodyEn: { type: [string, 'null'], maxLength: 1000 }
+        deepLink: { type: [string, 'null'], maxLength: 200 }
+        scheduledAt: { type: [string, 'null'], format: date-time }
+        reason: { type: [string, 'null'], maxLength: 500, description: 'Required (5..500 chars) when editing a SCHEDULED campaign.' }
+
+    ScheduleNotificationCampaignRequest:
+      type: object
+      required: [version, scheduledAt, reason]
+      properties:
+        version: { type: integer }
+        scheduledAt: { type: string, format: date-time }
+        reason: { type: string, minLength: 5, maxLength: 500 }
+
+    SendNotificationCampaignRequest:
+      type: object
+      required: [version, reason]
+      properties:
+        version: { type: integer }
+        confirmLargeAudience: { type: [boolean, 'null'] }
+        reason: { type: string, minLength: 5, maxLength: 500 }
+
+    # RESPONSE SCHEMAS
+    AttributionSource:
+      type: object
+      required: [name, license, url, attribution]
+      properties:
+        name: { type: string }
+        license: { type: string }
+        url: { type: string }
+        attribution: { type: string }
+
+    AttributionResponse:
+      type: object
+      required: [sources, foodSourceLabels]
+      properties:
+        sources:
+          type: array
+          items: { $ref: '#/components/schemas/AttributionSource' }
+        foodSourceLabels:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: { type: string }
+
+    DeviceResponse:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, format: uuid }
+
+    NotificationResponse:
+      type: object
+      required: [id, type, title, body, data, read, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/NotificationType' }
+        title: { type: string }
+        body: { type: string }
+        data: { type: [object, 'null'], additionalProperties: true }
+        read: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    NotificationPageResponse:
+      type: object
+      required: [items, nextCursor, unreadCount]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/NotificationResponse' }
+        nextCursor: { type: [string, 'null'] }
+        unreadCount: { type: integer, format: int64 }
+
+    UnreadCountResponse:
+      type: object
+      required: [count]
+      properties:
+        count: { type: integer, format: int64 }
+
+    NotificationSettingsResponse:
+      type: object
+      required: [language, pushEnabled, waterReminderEnabled, waterStartTime, waterEndTime, waterIntervalMinutes, mealReminderEnabled, mealBreakfastTime, mealLunchTime, mealDinnerTime, calorieAlertEnabled, calorieAlertThresholdPct, socialEnabled, chatReplyEnabled, dndEnabled, dndStartTime, dndEndTime]
+      properties:
+        language: { type: string, enum: [vi, en] }
+        pushEnabled: { type: boolean }
+        waterReminderEnabled: { type: boolean }
+        waterStartTime: { type: string }
+        waterEndTime: { type: string }
+        waterIntervalMinutes: { type: integer }
+        mealReminderEnabled: { type: boolean }
+        mealBreakfastTime: { type: [string, 'null'] }
+        mealLunchTime: { type: [string, 'null'] }
+        mealDinnerTime: { type: [string, 'null'] }
+        calorieAlertEnabled: { type: boolean }
+        calorieAlertThresholdPct: { type: integer }
+        socialEnabled: { type: boolean }
+        chatReplyEnabled: { type: boolean }
+        dndEnabled: { type: boolean }
+        dndStartTime: { type: string }
+        dndEndTime: { type: string }
+
+    SyncOperationResponse:
+      type: object
+      required: [entityType, clientUuid, status, reason, serverData, serverUpdatedAt]
+      properties:
+        entityType: { type: [string, 'null'] }
+        clientUuid: { type: [string, 'null'], format: uuid }
+        status: { $ref: '#/components/schemas/SyncApplyStatus' }
+        reason: { type: [string, 'null'] }
+        serverData: { type: [object, 'null'], additionalProperties: true }
+        serverUpdatedAt: { type: [string, 'null'], format: date-time }
+
+    SyncPushResponse:
+      type: object
+      required: [results, serverTime]
+      properties:
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/SyncOperationResponse' }
+        serverTime: { type: string, format: date-time }
+
+    SyncChange:
+      type: object
+      required: [entityType, clientUuid, operation, data, updatedAt, syncSeq]
+      properties:
+        entityType: { $ref: '#/components/schemas/SyncEntityType' }
+        clientUuid: { type: string, format: uuid }
+        operation: { $ref: '#/components/schemas/SyncOperationType' }
+        data: { type: [object, 'null'], additionalProperties: true }
+        updatedAt: { type: string, format: date-time }
+        syncSeq: { type: integer, format: int64 }
+
+    SyncPullResponse:
+      type: object
+      required: [changes, nextCursor, hasMore, serverTime]
+      properties:
+        changes:
+          type: array
+          items: { $ref: '#/components/schemas/SyncChange' }
+        nextCursor: { type: string }
+        hasMore: { type: boolean }
+        serverTime: { type: string, format: date-time }
+
+    AdminNotificationAudienceOptionsResponse:
+      type: object
+      required: [platforms, appVersions, goals, broadcastEnabled, largeAudienceConfirmationThreshold]
+      properties:
+        platforms:
+          type: array
+          items: { $ref: '#/components/schemas/DevicePlatform' }
+        appVersions:
+          type: array
+          items: { type: string }
+        goals:
+          type: array
+          items: { $ref: '#/components/schemas/GoalType' }
+        broadcastEnabled: { type: boolean }
+        largeAudienceConfirmationThreshold: { type: integer }
+
+    AdminNotificationAudienceEstimateResponse:
+      type: object
+      required: [estimatedUsers, estimatedPushDevices, requiresConfirmation, byPlatform, byGoal]
+      properties:
+        estimatedUsers: { type: integer, format: int64 }
+        estimatedPushDevices: { type: integer, format: int64 }
+        requiresConfirmation: { type: boolean }
+        byPlatform:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        byGoal:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+
+    AdminNotificationTemplateResponse:
+      type: object
+      required: [id, code, name, description, titleVi, bodyVi, titleEn, bodyEn, pushTitleVi, pushBodyVi, pushTitleEn, pushBodyEn, deepLink, active, version, createdBy, updatedBy, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        titleVi: { type: string }
+        bodyVi: { type: string }
+        titleEn: { type: [string, 'null'] }
+        bodyEn: { type: [string, 'null'] }
+        pushTitleVi: { type: [string, 'null'] }
+        pushBodyVi: { type: [string, 'null'] }
+        pushTitleEn: { type: [string, 'null'] }
+        pushBodyEn: { type: [string, 'null'] }
+        deepLink: { type: [string, 'null'] }
+        active: { type: boolean }
+        version: { type: integer }
+        createdBy: { type: [string, 'null'], format: uuid }
+        updatedBy: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminNotificationTemplatePage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AdminNotificationTemplateResponse' }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+
+    AdminNotificationCampaignResponse:
+      type: object
+      required: [id, clientRequestId, templateId, name, status, audienceFilter, variables, titleVi, bodyVi, titleEn, bodyEn, pushTitleVi, pushBodyVi, pushTitleEn, pushBodyEn, deepLink, scheduledAt, startedAt, completedAt, cancelledAt, cancelReason, reason, estimatedUsers, targetedUsers, deliveredInApp, pushDispatched, suppressedCount, duplicateCount, failedCount, failureSummary, livePushedCount, liveReadCount, liveDeletedCount, replayed, version, createdBy, updatedBy, cancelledBy, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        clientRequestId: { type: string, format: uuid }
+        templateId: { type: [string, 'null'], format: uuid }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/NotificationCampaignStatus' }
+        audienceFilter: { type: object, additionalProperties: true }
+        variables:
+          type: object
+          additionalProperties: { type: string }
+        titleVi: { type: string }
+        bodyVi: { type: string }
+        titleEn: { type: [string, 'null'] }
+        bodyEn: { type: [string, 'null'] }
+        pushTitleVi: { type: [string, 'null'] }
+        pushBodyVi: { type: [string, 'null'] }
+        pushTitleEn: { type: [string, 'null'] }
+        pushBodyEn: { type: [string, 'null'] }
+        deepLink: { type: [string, 'null'] }
+        scheduledAt: { type: [string, 'null'], format: date-time }
+        startedAt: { type: [string, 'null'], format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        cancelReason: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        estimatedUsers: { type: integer }
+        targetedUsers: { type: integer }
+        deliveredInApp: { type: integer }
+        pushDispatched: { type: integer }
+        suppressedCount: { type: integer }
+        duplicateCount: { type: integer }
+        failedCount: { type: integer }
+        failureSummary: { type: [string, 'null'] }
+        livePushedCount: { type: [integer, 'null'], format: int64 }
+        liveReadCount: { type: [integer, 'null'], format: int64 }
+        liveDeletedCount: { type: [integer, 'null'], format: int64 }
+        replayed: { type: boolean }
+        version: { type: integer }
+        createdBy: { type: [string, 'null'], format: uuid }
+        updatedBy: { type: [string, 'null'], format: uuid }
+        cancelledBy: { type: [string, 'null'], format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminNotificationCampaignPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/AdminNotificationCampaignResponse' }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+
+    # WRAPPERS
+    ApiResponseAttributions:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AttributionResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseDevice:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/DeviceResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseNotificationPage:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/NotificationPageResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseUnreadCount:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/UnreadCountResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseNotificationSettings:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/NotificationSettingsResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseSyncPush:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/SyncPushResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseSyncPull:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/SyncPullResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminAudienceOptions:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminNotificationAudienceOptionsResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminAudienceEstimate:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminNotificationAudienceEstimateResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminTemplate:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminNotificationTemplateResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminTemplatePage:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminNotificationTemplatePage' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminCampaign:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminNotificationCampaignResponse' }
+        error: { type: 'null', example: null }
+    ApiResponseAdminCampaignPage:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { type: boolean, example: true }
+        data: { $ref: '#/components/schemas/AdminNotificationCampaignPage' }
+        error: { type: 'null', example: null }
+
+x-websocket:
+  endpoint: /ws
+  protocol: STOMP 1.2 over WebSocket
+  authentication:
+    frames: [CONNECT, STOMP]
+    connectHeader:
+      Authorization: Bearer <JWT>
+    requirements: [email_verified=true, active user, UUID JWT subject]
+  limits:
+    handshakesPerMinutePerIp: 10
+    rejectedStatus: 429
+    retryAfterHeader: true
+    maxSessionsPerUser: 3
+    closeCodeOnEvictionOrExpiry: 1008
+    heartbeatMs: [10000, 10000]
+  client:
+    subscribeOnly: true
+    sendFrames: rejected
+    allowedDestinations:
+      - /user/queue/notifications
+      - /user/queue/leaderboard
+      - /user/queue/game-events
+  serverEnvelope:
+    type: object
+    required: [type, version, ts, payload]
+    properties:
+      type: { type: string }
+      version: { type: integer, const: 1 }
+      ts: { type: string, format: date-time }
+      payload: {}
+  events:
+    - destination: /user/queue/notifications
+      types: [NOTIFICATION_CREATED]
+      payloads:
+        NOTIFICATION_CREATED:
+          type: object
+          required: [id, unreadCount]
+          properties:
+            id: { type: string, format: uuid }
+            unreadCount: { type: integer, format: int64 }
