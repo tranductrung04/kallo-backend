@@ -1,2 +1,0 @@
-ALTER TABLE badges
-    DROP COLUMN IF EXISTS icon_key;
