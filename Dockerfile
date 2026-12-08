@@ -22,6 +22,6 @@ COPY --from=build --chown=spring:spring /workspace/app.jar app.jar
 USER spring:spring
 
 EXPOSE 8080
-ENV JAVA_OPTS: -Xms128m -Xmx192m -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError
+ENV JAVA_OPTS="-Xms128m -Xmx192m -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
 
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
