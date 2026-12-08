@@ -174,4 +174,4 @@ jobs:
           script: |
             set -euo pipefail
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-            /opt/my-app/deploy.sh "$IMAGE_TAG"
+            /"$HOME/kallo-backend/deploy.sh" "$IMAGE_TAG"
