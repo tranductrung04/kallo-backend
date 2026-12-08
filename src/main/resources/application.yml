@@ -165,6 +165,7 @@ app:
   nutri:
     ai:
       base-url: ${MODAL_AI_PREDICT_URL:http://localhost:8000}
+      api-key: ${AI_SERVICE_API_KEY:}
       connect-timeout: ${NUTRI_AI_CONNECT_TIMEOUT:10s}
       read-timeout: ${NUTRI_AI_READ_TIMEOUT:35s}
       confidence-threshold: ${NUTRI_AI_CONFIDENCE_THRESHOLD:0.45}
