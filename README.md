@@ -31,11 +31,12 @@ Kallo đóng vai trò như một trợ lý sức khỏe cá nhân, giúp ngườ
 
 Repository này chứa **Backend chính** (Spring Boot). Các thành phần khác của hệ thống:
 
-| Thành phần         | Công nghệ                          | Repository                 |
-|--------------------|------------------------------------|----------------------------|
-| Mobile app         | React Native, Expo, TypeScript     | [kallo-frontend](https://github.com/tranductrung04/kallo-frontend)         |
-| AI service         | Python, FastAPI, ONNX Runtime      | _(cập nhật link)_          |
-| **Backend (repo này)** | Java, Spring Boot 4.x          |                           |
+| Thành phần             | Công nghệ                      | Repository                                                         |
+| ---------------------- | ------------------------------ | ------------------------------------------------------------------ |
+| Mobile app             | React Native, Expo, TypeScript | [kallo-frontend](https://github.com/tranductrung04/kallo-frontend) |
+| Admin Panel            | React 19, Vite, TypeScript                   | [kallo-admin](https://github.com/tranductrung04/kallo-admin)       |
+| AI service             | Python, FastAPI, ONNX Runtime  |                                                   |
+| **Backend (repo này)** | Java, Spring Boot 4.x          |                                                                    |
 
 ## Tính năng chính
 
