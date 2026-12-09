@@ -524,6 +524,7 @@ CREATE TABLE activity_types (
     has_distance BOOLEAN NOT NULL DEFAULT FALSE,
     sort_order   INTEGER NOT NULL DEFAULT 0,
     active       BOOLEAN NOT NULL DEFAULT TRUE,
+    image_url    TEXT,
     version      INTEGER NOT NULL DEFAULT 0,
     updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT chk_activity_types_code

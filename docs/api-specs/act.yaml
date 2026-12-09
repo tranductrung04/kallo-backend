@@ -212,8 +212,8 @@ paths:
           description: Danh sách loại hình hoạt động kèm hệ số MET
           headers:
             Cache-Control:
-              description: Chính sách cache (`max-age=3600`)
-              schema: { type: string, example: max-age=3600 }
+              description: Chính sách cache (`private, max-age=300`)
+              schema: { type: string, example: private, max-age=300 }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiResponseActivityTypeList' }
@@ -648,7 +648,7 @@ components:
 
     ActivityTypeResponse:
       type: object
-      required: [code, nameVi, category, metLight, metModerate, metVigorous, hasDistance, sortOrder]
+      required: [code, nameVi, category, metLight, metModerate, metVigorous, hasDistance, sortOrder, imageUrl]
       properties:
         code: { type: string }
         nameVi: { type: string }
@@ -658,10 +658,11 @@ components:
         metVigorous: { type: [number, 'null'] }
         hasDistance: { type: boolean }
         sortOrder: { type: integer }
+        imageUrl: { type: [string, 'null'] }
 
     ActivityResponse:
       type: object
-      required: [id, userId, clientUuid, activityType, nameVi, category, localDate, intensity, met, weightKgUsed, durationMin, distanceKm, caloriesBurned, source, startedAt, endedAt, supersededBy, note, createdAt, updatedAt, deletedAt]
+      required: [id, userId, clientUuid, activityType, nameVi, category, imageUrl, localDate, intensity, met, weightKgUsed, durationMin, distanceKm, caloriesBurned, source, startedAt, endedAt, supersededBy, note, createdAt, updatedAt, deletedAt]
       properties:
         id: { type: string, format: uuid }
         userId: { type: string, format: uuid }
@@ -669,6 +670,7 @@ components:
         activityType: { type: string }
         nameVi: { type: string }
         category: { type: string }
+        imageUrl: { type: [string, 'null'] }
         localDate: { type: string, format: date }
         intensity: { $ref: '#/components/schemas/Intensity' }
         met: { type: number }

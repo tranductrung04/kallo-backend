@@ -20,6 +20,8 @@ x-app-common: &app-common
       condition: service_healthy
     minio:
       condition: service_started
+    minio-init:
+      condition: service_completed_successfully
   dns:
     - 8.8.8.8
     - 1.1.1.1
@@ -248,6 +250,63 @@ services:
       - "9001:9001"
     volumes:
       - minio_data:/data
+
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    container_name: ${APP_NAME}-minio-init
+    restart: "no"
+    mem_limit: 128m
+    logging: *default-logging
+    depends_on:
+      minio:
+        condition: service_started
+    environment:
+      MC_CONFIG_DIR: /tmp/.mc
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
+      STORAGE_BUCKET: ${STORAGE_BUCKET}
+    volumes:
+      - ${SEED_ASSETS_DIR:-./seed-assets}:/seed-assets:ro
+    entrypoint: ["/bin/sh", "-euc"]
+    command:
+      - |
+        echo "Waiting for MinIO..."
+        READY=0
+        for i in $$(seq 1 30); do
+          if mc alias set local http://minio:9000 "$$STORAGE_ACCESS_KEY" "$$STORAGE_SECRET_KEY" >/dev/null 2>&1 \
+            && mc ls local >/dev/null 2>&1; then
+            READY=1
+            break
+          fi
+          sleep 2
+        done
+        if [ "$$READY" != "1" ]; then
+          echo "MinIO did not become ready in time" >&2
+          exit 1
+        fi
+        mc mb --ignore-existing "local/$$STORAGE_BUCKET"
+        if [ -f /seed-assets/food-images.tar.gz ]; then
+          TMP_DIR="/tmp/seed-assets"
+          rm -rf "$$TMP_DIR"
+          mkdir -p "$$TMP_DIR"
+          tar -xzf /seed-assets/food-images.tar.gz -C "$$TMP_DIR"
+          mc mirror --skip-errors "$$TMP_DIR/foods" "local/$$STORAGE_BUCKET/foods"
+          rm -rf "$$TMP_DIR"
+          echo "MinIO food image seed completed."
+        else
+          echo "No /seed-assets/food-images.tar.gz found; skipping food image seed."
+        fi
+        if [ -f /seed-assets/activity-images.tar.gz ]; then
+          TMP_DIR="/tmp/seed-activity-assets"
+          rm -rf "$$TMP_DIR"
+          mkdir -p "$$TMP_DIR"
+          tar -xzf /seed-assets/activity-images.tar.gz -C "$$TMP_DIR"
+          mc mirror --skip-errors "$$TMP_DIR/activities" "local/$$STORAGE_BUCKET/activities"
+          rm -rf "$$TMP_DIR"
+          echo "MinIO activity image seed completed."
+        else
+          echo "No /seed-assets/activity-images.tar.gz found; skipping activity image seed."
+        fi
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.1.0

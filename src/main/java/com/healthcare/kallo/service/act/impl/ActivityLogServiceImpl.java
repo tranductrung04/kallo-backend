@@ -29,15 +29,18 @@ public class ActivityLogServiceImpl implements ActivityLogService {
   private final ActProperties properties;
   private final Clock clock;
   private final ActivityDeduplicatorService deduplicator;
+  private final ActivityImageStorageService imageStorageService;
 
   public ActivityLogServiceImpl(ActivityLogRepository activities, ActivityTypeRepository types,
       BodyMetricsService bodyMetrics, UserTimeResolver timeResolver,
       ActivityMapper mapper, ApplicationEventPublisher events, ActProperties properties, Clock clock,
-      ActivityDeduplicatorService deduplicator) {
+      ActivityDeduplicatorService deduplicator,
+      ActivityImageStorageService imageStorageService) {
     this.activities = activities; this.types = types; this.bodyMetrics = bodyMetrics;
     this.timeResolver = timeResolver; this.mapper = mapper; this.events = events;
     this.properties = properties; this.clock = clock;
     this.deduplicator = deduplicator;
+    this.imageStorageService = imageStorageService;
   }
 
   @Override
@@ -356,7 +359,11 @@ public class ActivityLogServiceImpl implements ActivityLogService {
       throw new BusinessException(ErrorCode.TIMESTAMP_OUT_OF_RANGE);
   }
   private ActivityResponse response(UUID userId, ActivityLog activity) {
-    return mapper.toResponse(activity, timeResolver.zoneOf(userId));
+    String imageUrl =
+        activity.getActivityType() != null
+            ? imageStorageService.resolveImageUrl(activity.getActivityType().getImageUrl())
+            : null;
+    return mapper.toResponse(activity, timeResolver.zoneOf(userId), imageUrl);
   }
 
   private LocalDate localDate(UUID userId, Instant instant) {

@@ -20,7 +20,8 @@ public class ActivityTypeController {
   @GetMapping
   @Operation(summary = "List active activity types")
   public ResponseEntity<ApiResponse<List<ActivityTypeResponse>>> list() {
-    return ResponseEntity.ok().cacheControl(CacheControl.maxAge(java.time.Duration.ofHours(1)))
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.maxAge(java.time.Duration.ofMinutes(5)).cachePrivate())
         .body(ApiResponse.success(types.listActive()));
   }
 }

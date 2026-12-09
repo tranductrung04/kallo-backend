@@ -49,6 +49,9 @@ public class ActivityType {
   @Column(nullable = false)
   private boolean active;
 
+  @Column(name = "image_url", columnDefinition = "TEXT")
+  private String imageUrl;
+
   @Version
   @Column(name = "version", nullable = false)
   private Integer version = 0;

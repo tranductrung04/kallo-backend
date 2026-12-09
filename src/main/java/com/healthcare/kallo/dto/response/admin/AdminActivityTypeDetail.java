@@ -15,6 +15,7 @@ public record AdminActivityTypeDetail(
     boolean hasDistance,
     int sortOrder,
     boolean active,
+    String imageUrl,
     boolean core,
     List<String> aliases,
     long usageCount,

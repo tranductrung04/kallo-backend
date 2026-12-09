@@ -1,8 +1,15 @@
 package com.healthcare.kallo.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -42,15 +49,18 @@ import com.healthcare.kallo.service.auth.TokenService;
 import com.healthcare.kallo.service.chat.ChatContextData;
 import com.healthcare.kallo.service.chat.HealthChatContextProvider;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -104,6 +114,14 @@ class AdminCatalogManagementIntegrationTest {
   @MockitoBean GoogleTokenVerifier googleTokenVerifier;
   @MockitoBean EmailService emailService;
   @MockitoBean StorageService storageService;
+
+  @BeforeEach
+  void stubStorage() {
+    doNothing().when(storageService).upload(anyString(), any(), any(Long.class), anyString());
+    doNothing().when(storageService).delete(anyString());
+    when(storageService.presignedUrl(anyString(), any(Duration.class)))
+        .thenAnswer(inv -> "http://localhost:9000/kallo-bucket/" + inv.getArgument(0) + "?sig=1");
+  }
 
   @Test
   void migrationV5ConstraintsAliasesAndAuthorizationAreEnforced() throws Exception {
@@ -641,6 +659,55 @@ class AdminCatalogManagementIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.items.length()").value(3))
         .andExpect(jsonPath("$.data.items[0].targetKey").value(code));
+  }
+
+  @Test
+  void adminActivityTypeImageUploadDeleteAndPublicListResolvePresignedUrl() throws Exception {
+    User admin = createUser("act-img-admin-" + System.nanoTime() + "@kallo.local", Role.ADMIN, UserStatus.ACTIVE);
+    User user = createUser("act-img-user-" + System.nanoTime() + "@kallo.local", Role.USER, UserStatus.ACTIVE);
+    String adminToken = tokenService.issue(admin).accessToken();
+    String userToken = tokenService.issue(user).accessToken();
+
+    // Seeded WALK_BRISK resolves managed key to presigned URL in public list
+    mockMvc
+        .perform(get("/api/activity-types").header("Authorization", "Bearer " + userToken))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.data[?(@.code=='WALK_BRISK')].imageUrl")
+                .value(org.hamcrest.Matchers.hasItem(
+                    org.hamcrest.Matchers.containsString("activities/system/walk_brisk/seed.jpg"))));
+
+    // Upload new JPEG for WALK_BRISK
+    MockMultipartFile file =
+        new MockMultipartFile(
+            "file",
+            "walk.jpg",
+            "image/jpeg",
+            new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff, (byte) 0xe0});
+
+    mockMvc
+        .perform(
+            multipart("/api/admin/activity-types/{code}/image", "WALK_BRISK")
+                .file(file)
+                .header("Authorization", "Bearer " + adminToken))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.data.imageUrl")
+                .value(org.hamcrest.Matchers.containsString("activities/system/walk_brisk/")));
+
+    String uploadedKey = activityTypes.findById("WALK_BRISK").orElseThrow().getImageUrl();
+    assertThat(uploadedKey).startsWith("activities/system/walk_brisk/").endsWith(".jpg");
+    verify(storageService).delete("activities/system/walk_brisk/seed.jpg");
+
+    // Delete image -> clears imageUrl and deletes uploaded object
+    mockMvc
+        .perform(
+            delete("/api/admin/activity-types/{code}/image", "WALK_BRISK")
+                .header("Authorization", "Bearer " + adminToken))
+        .andExpect(status().isNoContent());
+
+    assertThat(activityTypes.findById("WALK_BRISK").orElseThrow().getImageUrl()).isNull();
+    verify(storageService).delete(uploadedKey);
   }
 
   private User createUser(String email, Role role, UserStatus status) {
