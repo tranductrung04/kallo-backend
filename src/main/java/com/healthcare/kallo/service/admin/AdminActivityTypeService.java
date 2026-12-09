@@ -15,6 +15,7 @@ import com.healthcare.kallo.repository.act.ActivityLogRepository.ActivityTypeUsa
 import com.healthcare.kallo.repository.act.ActivityTypeRepository;
 import com.healthcare.kallo.repository.food.IngredientSpecifications;
 import com.healthcare.kallo.service.act.ActivityCodeAliases;
+import com.healthcare.kallo.service.act.ActivityImageStorageService;
 import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +37,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class AdminActivityTypeService {
@@ -50,16 +52,19 @@ public class AdminActivityTypeService {
   private final ActivityTypeRepository typeRepository;
   private final ActivityLogRepository logRepository;
   private final AdminAuditService auditService;
+  private final ActivityImageStorageService imageStorageService;
   private final Clock clock;
 
   public AdminActivityTypeService(
       ActivityTypeRepository typeRepository,
       ActivityLogRepository logRepository,
       AdminAuditService auditService,
+      ActivityImageStorageService imageStorageService,
       Clock clock) {
     this.typeRepository = typeRepository;
     this.logRepository = logRepository;
     this.auditService = auditService;
+    this.imageStorageService = imageStorageService;
     this.clock = clock;
   }
 
@@ -124,6 +129,7 @@ public class AdminActivityTypeService {
                         t.isHasDistance(),
                         t.getSortOrder(),
                         t.isActive(),
+                        imageStorageService.resolveImageUrl(t.getImageUrl()),
                         ActivityCodeAliases.isCoreCode(t.getCode()),
                         includeUsage ? usageCounts.getOrDefault(t.getCode(), 0L) : null,
                         t.getVersion(),
@@ -172,6 +178,7 @@ public class AdminActivityTypeService {
     entity.setHasDistance(Boolean.TRUE.equals(request.hasDistance()));
     entity.setSortOrder(sortOrder);
     entity.setActive(true);
+    entity.setImageUrl(ActivityImageStorageService.normalizeExternalImageUrl(request.imageUrl()));
     entity.setUpdatedAt(Instant.now(clock));
 
     ActivityType saved = typeRepository.saveAndFlush(entity);
@@ -225,10 +232,14 @@ public class AdminActivityTypeService {
             || !decimalEquals(existing.getMetModerate(), metModerate)
             || !decimalEquals(existing.getMetVigorous(), metVigorous);
     boolean hasDistanceChanged = existing.isHasDistance() != Boolean.TRUE.equals(request.hasDistance());
+    String previousImageUrl = existing.getImageUrl();
+    String candidateImageUrl = previewUpdatedImageUrl(previousImageUrl, request.imageUrl());
+    boolean imageChanged = !Objects.equals(previousImageUrl, candidateImageUrl);
     boolean otherChanged =
         !Objects.equals(existing.getNameVi(), nameVi)
             || oldCategory != request.category()
-            || existing.getSortOrder() != sortOrder;
+            || existing.getSortOrder() != sortOrder
+            || imageChanged;
 
     if (!metChanged && !hasDistanceChanged && !otherChanged) {
       return toDetail(existing);
@@ -249,9 +260,13 @@ public class AdminActivityTypeService {
     existing.setMetVigorous(metVigorous);
     existing.setHasDistance(Boolean.TRUE.equals(request.hasDistance()));
     existing.setSortOrder(sortOrder);
+    String keyToDelete = resolveUpdatedImageUrl(existing, previousImageUrl, request.imageUrl());
     existing.setUpdatedAt(Instant.now(clock));
 
     ActivityType saved = typeRepository.saveAndFlush(existing);
+    if (keyToDelete != null) {
+      imageStorageService.deleteIfManaged(keyToDelete);
+    }
     Map<String, Object> after = snapshot(saved);
     Map<String, Object> metadata = diffMetadata(before, after);
     if (reason != null) {
@@ -321,6 +336,67 @@ public class AdminActivityTypeService {
     return toDetail(saved);
   }
 
+  @Transactional
+  public AdminActivityTypeDetail uploadImage(
+      UUID actorId, String code, MultipartFile file, String ipAddress) {
+    ActivityType existing = requireType(code);
+    String previousImageUrl = existing.getImageUrl();
+    String newObjectKey = imageStorageService.uploadActivityImage(existing.getCode(), file);
+    existing.setImageUrl(newObjectKey);
+    existing.setUpdatedAt(Instant.now(clock));
+
+    ActivityType saved;
+    try {
+      saved = typeRepository.saveAndFlush(existing);
+    } catch (RuntimeException e) {
+      imageStorageService.deleteIfManaged(newObjectKey);
+      throw e;
+    }
+
+    if (!newObjectKey.equals(previousImageUrl)) {
+      imageStorageService.deleteIfManaged(previousImageUrl);
+    }
+    Map<String, Object> metadata = new LinkedHashMap<>();
+    metadata.put("previousImageUrl", previousImageUrl);
+    metadata.put("newImageUrl", newObjectKey);
+    auditService.record(
+        actorId,
+        AdminAction.ACTIVITY_TYPE_UPDATED,
+        TARGET_TYPE,
+        auditTargetId(saved.getCode()),
+        saved.getCode(),
+        null,
+        metadata,
+        ipAddress);
+    return toDetail(saved);
+  }
+
+  @Transactional
+  public void deleteImage(UUID actorId, String code, String ipAddress) {
+    ActivityType existing = requireType(code);
+    String previousImageUrl = existing.getImageUrl();
+    if (previousImageUrl == null) {
+      return;
+    }
+    existing.setImageUrl(null);
+    existing.setUpdatedAt(Instant.now(clock));
+    typeRepository.saveAndFlush(existing);
+    imageStorageService.deleteIfManaged(previousImageUrl);
+
+    Map<String, Object> metadata = new LinkedHashMap<>();
+    metadata.put("previousImageUrl", previousImageUrl);
+    metadata.put("newImageUrl", null);
+    auditService.record(
+        actorId,
+        AdminAction.ACTIVITY_TYPE_UPDATED,
+        TARGET_TYPE,
+        auditTargetId(existing.getCode()),
+        existing.getCode(),
+        null,
+        metadata,
+        ipAddress);
+  }
+
   private ActivityType requireType(String code) {
     return typeRepository
         .findById(code)
@@ -342,6 +418,7 @@ public class AdminActivityTypeService {
         t.isHasDistance(),
         t.getSortOrder(),
         t.isActive(),
+        imageStorageService.resolveImageUrl(t.getImageUrl()),
         ActivityCodeAliases.isCoreCode(t.getCode()),
         ActivityCodeAliases.aliasesFor(t.getCode()),
         usageCount,
@@ -498,7 +575,41 @@ public class AdminActivityTypeService {
     m.put("hasDistance", t.isHasDistance());
     m.put("sortOrder", t.getSortOrder());
     m.put("active", t.isActive());
+    m.put("imageUrl", t.getImageUrl());
     return m;
+  }
+
+  private String previewUpdatedImageUrl(String previousImageUrl, String requestedImageUrl) {
+    if (requestedImageUrl == null) {
+      return imageStorageService.isManagedKey(previousImageUrl) ? previousImageUrl : null;
+    }
+    if (requestedImageUrl.isBlank()) {
+      return null;
+    }
+    if (imageStorageService.isPresignedUrlForKey(requestedImageUrl, previousImageUrl)) {
+      return previousImageUrl;
+    }
+    return ActivityImageStorageService.normalizeExternalImageUrl(requestedImageUrl);
+  }
+
+  private String resolveUpdatedImageUrl(
+      ActivityType entity, String previousImageUrl, String requestedImageUrl) {
+    if (requestedImageUrl == null) {
+      if (imageStorageService.isManagedKey(previousImageUrl)) {
+        return null;
+      }
+      entity.setImageUrl(null);
+      return null;
+    }
+    if (requestedImageUrl.isBlank()) {
+      entity.setImageUrl(null);
+      return imageStorageService.isManagedKey(previousImageUrl) ? previousImageUrl : null;
+    }
+    if (imageStorageService.isPresignedUrlForKey(requestedImageUrl, previousImageUrl)) {
+      return null;
+    }
+    entity.setImageUrl(ActivityImageStorageService.normalizeExternalImageUrl(requestedImageUrl));
+    return imageStorageService.isManagedKey(previousImageUrl) ? previousImageUrl : null;
   }
 
   private static Map<String, Object> diffMetadata(

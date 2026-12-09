@@ -32,6 +32,9 @@ public interface ActivityMapper {
   @Mapping(target = "updatedAt", source = "activity.updatedAt")
   @Mapping(target = "deletedAt", source = "activity.deletedAt")
   @Mapping(target = "routePolyline", source = "activity.routePolyline")
-  ActivityResponse toResponse(ActivityLog activity, ZoneId zone);
-  ActivityTypeResponse toTypeResponse(ActivityType type);
+  @Mapping(target = "imageUrl", source = "imageUrl")
+  ActivityResponse toResponse(ActivityLog activity, ZoneId zone, String imageUrl);
+
+  @Mapping(target = "imageUrl", source = "imageUrl")
+  ActivityTypeResponse toTypeResponse(ActivityType type, String imageUrl);
 }

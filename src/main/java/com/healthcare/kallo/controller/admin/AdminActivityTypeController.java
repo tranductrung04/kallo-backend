@@ -15,8 +15,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,7 +26,10 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/admin/activity-types")
@@ -109,5 +114,26 @@ public class AdminActivityTypeController {
             code,
             request != null ? request.reason() : null,
             httpRequest.getRemoteAddr()));
+  }
+
+  @PostMapping(value = "/{code}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @Operation(summary = "Upload or replace image for an activity type")
+  public ApiResponse<AdminActivityTypeDetail> uploadImage(
+      @PathVariable String code,
+      @RequestPart("file") MultipartFile file,
+      Authentication authentication,
+      HttpServletRequest httpRequest) {
+    return ApiResponse.success(
+        activityTypeService.uploadImage(
+            CurrentUser.id(authentication), code, file, httpRequest.getRemoteAddr()));
+  }
+
+  @DeleteMapping("/{code}/image")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  @Operation(summary = "Delete image of an activity type")
+  public void deleteImage(
+      @PathVariable String code, Authentication authentication, HttpServletRequest httpRequest) {
+    activityTypeService.deleteImage(
+        CurrentUser.id(authentication), code, httpRequest.getRemoteAddr());
   }
 }

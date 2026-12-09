@@ -16,7 +16,8 @@ public record CreateActivityTypeRequest(
     @NotNull BigDecimal metModerate,
     BigDecimal metVigorous,
     Boolean hasDistance,
-    Integer sortOrder) {
+    Integer sortOrder,
+    String imageUrl) {
   public CreateActivityTypeRequest {
     if (hasDistance == null) hasDistance = Boolean.FALSE;
   }

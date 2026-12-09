@@ -14,6 +14,7 @@ public record AdminActivityTypeItem(
     boolean hasDistance,
     int sortOrder,
     boolean active,
+    String imageUrl,
     boolean core,
     Long usageCount,
     Integer version,

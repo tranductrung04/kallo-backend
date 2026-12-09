@@ -18,7 +18,8 @@ public record UpdateActivityTypeRequest(
     @NotNull Boolean hasDistance,
     @NotNull Integer sortOrder,
     Boolean confirmLargeChange,
-    @Size(max = 500) String reason) {
+    @Size(max = 500) String reason,
+    String imageUrl) {
   public UpdateActivityTypeRequest {
     if (confirmLargeChange == null) confirmLargeChange = Boolean.FALSE;
   }
