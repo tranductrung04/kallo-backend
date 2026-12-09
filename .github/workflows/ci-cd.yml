@@ -166,12 +166,102 @@ jobs:
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE_TAG: ${{ needs.publish.outputs.image_tag }}
+          APP_DIR: ${{ vars.APP_DIR || secrets.APP_DIR }}
         with:
           host: ${{ secrets.VM_HOST }}
           username: ${{ secrets.VM_USER }}
           key: ${{ secrets.VM_SSH_KEY }}
-          envs: GHCR_USER,GHCR_TOKEN,IMAGE_TAG
+          envs: GHCR_USER,GHCR_TOKEN,IMAGE_TAG,APP_DIR
           script: |
             set -euo pipefail
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-            /"$HOME/kallo-backend/deploy.sh" "$IMAGE_TAG"
+
+            : "${APP_DIR:?APP_DIR must be set in GitHub environment}"
+            case "$APP_DIR" in
+              "~") APP_DIR="$HOME" ;;
+              "~/"*) APP_DIR="$HOME/${APP_DIR#~/}" ;;
+            esac
+            if [ ! -d "$APP_DIR" ]; then
+              echo "::error::Missing deployment directory: $APP_DIR"
+              exit 1
+            fi
+            cd "$APP_DIR"
+
+            if [ ! -f ".env" ] || [ ! -f "docker-compose-prod.yml" ]; then
+              echo "::error::Missing .env or docker-compose-prod.yml in $APP_DIR"
+              exit 1
+            fi
+
+            APP_NAME="$(grep -E '^APP_NAME=' .env | head -n1 | cut -d'=' -f2- | tr -d '\r"' || true)"
+            : "${APP_NAME:?APP_NAME must be set in .env}"
+
+            COMPOSE="docker compose -f docker-compose-prod.yml --profile green"
+            UPSTREAM_FILE="/etc/nginx/conf.d/kallo-upstream.inc"
+
+            echo "==> Ensuring infrastructure services are healthy..."
+            $COMPOSE up -d --wait postgres redis elasticsearch minio
+
+            if docker ps --format '{{.Names}}' | grep -qx "${APP_NAME}-blue"; then
+              TARGET="app-green"
+              TARGET_CONTAINER="${APP_NAME}-green"
+              TARGET_PORT=8082
+              OLD="app-blue"
+              OLD_CONTAINER="${APP_NAME}-blue"
+            else
+              TARGET="app-blue"
+              TARGET_CONTAINER="${APP_NAME}-blue"
+              TARGET_PORT=8081
+              OLD="app-green"
+              OLD_CONTAINER="${APP_NAME}-green"
+            fi
+
+            echo "==> Deploying tag ${IMAGE_TAG} to ${TARGET} (port ${TARGET_PORT})..."
+            IMAGE_TAG="$IMAGE_TAG" $COMPOSE pull "$TARGET"
+            IMAGE_TAG="$IMAGE_TAG" $COMPOSE up -d --no-deps --force-recreate "$TARGET"
+
+            HEALTH_URL="http://127.0.0.1:${TARGET_PORT}/actuator/health"
+            echo "==> Waiting for ${HEALTH_URL} ..."
+            HEALTHY=false
+            for i in $(seq 1 60); do
+              if curl -fsS --max-time 5 "$HEALTH_URL" >/dev/null 2>&1; then
+                HEALTHY=true
+                break
+              fi
+              sleep 2
+            done
+
+            if [ "$HEALTHY" != "true" ]; then
+              echo "==> Healthcheck failed! Container state:"
+              docker inspect "$TARGET_CONTAINER" --format 'Status={{.State.Status}} ExitCode={{.State.ExitCode}} OOMKilled={{.State.OOMKilled}} RestartCount={{.RestartCount}}' || true
+              echo "==> Last health response:"
+              curl -sS -i --max-time 5 "$HEALTH_URL" || true
+              echo ""
+              echo "==> Logs of ${TARGET_CONTAINER}:"
+              docker logs --tail=100 "$TARGET_CONTAINER" 2>&1 || true
+              echo "==> Rolling back ${TARGET}..."
+              $COMPOSE stop -t 20 "$TARGET" || true
+              exit 1
+            fi
+
+            echo "==> ${TARGET} is healthy!"
+
+            if [ -f "$UPSTREAM_FILE" ] && command -v nginx >/dev/null 2>&1; then
+              echo "==> Switching Nginx upstream to 127.0.0.1:${TARGET_PORT}..."
+              echo "server 127.0.0.1:${TARGET_PORT};" | sudo -n tee "$UPSTREAM_FILE" >/dev/null
+              sudo -n nginx -t && sudo -n systemctl reload nginx
+            else
+              echo "==> Note: ${UPSTREAM_FILE} not found or nginx unavailable; skipping Nginx reload."
+            fi
+
+            if docker ps --format '{{.Names}}' | grep -qx "$OLD_CONTAINER"; then
+              echo "==> Stopping old container ${OLD_CONTAINER}..."
+              $COMPOSE stop -t 20 "$OLD" || true
+            fi
+
+            if grep -q '^IMAGE_TAG=' .env; then
+              sed -i "s|^IMAGE_TAG=.*|IMAGE_TAG=${IMAGE_TAG}|" .env
+            else
+              echo "IMAGE_TAG=${IMAGE_TAG}" >> .env
+            fi
+
+            echo "==> Deploy succeeded: ${TARGET} (${IMAGE_TAG}) on port ${TARGET_PORT}"
