@@ -7,8 +7,8 @@ x-logging: &default-logging
 x-app-common: &app-common
   build: .
   restart: unless-stopped
-  mem_limit: 350m
-  memswap_limit: 700m
+  mem_limit: 640m
+  memswap_limit: 1024m
   oom_score_adj: 200
   logging: *default-logging
   depends_on:
@@ -254,8 +254,8 @@ services:
     container_name: ${APP_NAME}-elasticsearch
     restart: unless-stopped
     oom_score_adj: 100
-    mem_limit: 420m
-    memswap_limit: 850m
+    mem_limit: 768m
+    memswap_limit: 1200m
     logging: *default-logging
     environment:
       - discovery.type=single-node
